@@ -15,4 +15,11 @@ module.exports = function (RED) {
   RED.httpAdmin.get('/cth01-meter/devices', RED.auth.needsPermission('cth01-meter.read'), (req, res) => {
     res.json(discovery.list());
   });
+
+  // The latest settings reply from a device, for the write-settings editor's "copy from meter" button.
+  RED.httpAdmin.get('/cth01-meter/settings/:devEui', RED.auth.needsPermission('cth01-meter.read'), (req, res) => {
+    const s = discovery.getSettings(req.params.devEui);
+    if (!s) return res.status(404).json({ error: 'no settings reply seen from this meter since Node-RED started' });
+    res.json(s);
+  });
 };

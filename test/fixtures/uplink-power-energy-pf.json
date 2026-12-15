@@ -1,0 +1,108 @@
+{
+  "time": "2026-12-15T19:21:33.888+00:00",
+  "deviceInfo": {
+    "tenantName": "Example Tenant",
+    "applicationId": "00000000-0000-4000-8000-000000000001",
+    "applicationName": "Energy Meters",
+    "deviceProfileName": "Milesight CTH01",
+    "deviceName": "Example CTH01",
+    "devEui": "24e1240000000001",
+    "tags": {}
+  },
+  "fCnt": 568,
+  "fPort": 85,
+  "object": {
+    "active_power1": {
+      "mask1": 1,
+      "group1": {
+        "chan2": 3.325,
+        "chan1": 3.777,
+        "chan3": 0
+      },
+      "group2": {
+        "chan3": 0,
+        "chan1": 0.368,
+        "chan2": 0.681
+      },
+      "mask2": 1
+    },
+    "active_power2": {
+      "group1": {
+        "chan3": 0,
+        "chan1": 0.381,
+        "chan2": 0.353
+      },
+      "mask2": 1,
+      "group2": {
+        "chan3": 0,
+        "chan1": 0,
+        "chan2": 0
+      },
+      "mask1": 1
+    },
+    "forward_active_energy1": {
+      "mask1": 1,
+      "mask2": 1,
+      "group2": {
+        "chan2": 131.906,
+        "chan1": 105.49,
+        "chan3": 0.012
+      },
+      "group1": {
+        "chan2": 275.784,
+        "chan3": 0,
+        "chan1": 280.031
+      }
+    },
+    "forward_active_energy2": {
+      "group1": {
+        "chan3": 0.012,
+        "chan2": 66.569,
+        "chan1": 77.929
+      },
+      "mask1": 1,
+      "group2": {
+        "chan1": 1.94,
+        "chan3": 0.012,
+        "chan2": 0.027
+      },
+      "mask2": 1
+    },
+    "power_factor": {
+      "mask1": 1,
+      "group1": {
+        "chan3": 0,
+        "chan1": 1,
+        "chan2": 0.99
+      },
+      "group2": {
+        "chan3": 0,
+        "chan2": 0.91,
+        "chan1": 0.98
+      },
+      "mask3": 1,
+      "mask2": 1,
+      "group4": {
+        "chan2": 0,
+        "chan3": 0,
+        "chan1": 0
+      },
+      "group3": {
+        "chan3": 0,
+        "chan1": 1,
+        "chan2": 0.98
+      },
+      "mask4": 1
+    },
+    "event": [
+      {
+        "type": 3,
+        "no_data": {}
+      }
+    ],
+    "temperature_alarm": {
+      "type": 3,
+      "no_data": {}
+    }
+  }
+}

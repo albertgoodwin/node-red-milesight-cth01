@@ -1,0 +1,507 @@
+[
+  {
+    "id": "dev_tab",
+    "type": "tab",
+    "label": "CTH01 dev",
+    "disabled": false,
+    "info": "Replays captured uplinks into cth01-loads. Downlinks go to debug only."
+  },
+  {
+    "id": "dev_note",
+    "type": "comment",
+    "z": "dev_tab",
+    "x": 220,
+    "y": 80,
+    "name": "Click an inject, or drop ChirpStack uplink JSON into .dev/captures/",
+    "info": "Files can hold one uplink or an array of uplinks. The meter config is \"Dev CTH01\" (DevEUI 24e1240000000001, the fixtures' DevEUI). Change its DevEUI to replay your own captures."
+  },
+  {
+    "id": "dev_fx1",
+    "type": "inject",
+    "z": "dev_tab",
+    "x": 200,
+    "y": 140,
+    "name": "fixture: split-phase",
+    "props": [
+      {
+        "p": "filename",
+        "v": "test/fixtures/uplink-split-phase.json",
+        "vt": "str"
+      }
+    ],
+    "repeat": "",
+    "once": false,
+    "topic": "",
+    "wires": [
+      [
+        "dev_read"
+      ]
+    ]
+  },
+  {
+    "id": "dev_fx2",
+    "type": "inject",
+    "z": "dev_tab",
+    "x": 200,
+    "y": 200,
+    "name": "fixture: power/energy/pf",
+    "props": [
+      {
+        "p": "filename",
+        "v": "test/fixtures/uplink-power-energy-pf.json",
+        "vt": "str"
+      }
+    ],
+    "repeat": "",
+    "once": false,
+    "topic": "",
+    "wires": [
+      [
+        "dev_read"
+      ]
+    ]
+  },
+  {
+    "id": "dev_watch",
+    "type": "watch",
+    "z": "dev_tab",
+    "x": 190,
+    "y": 260,
+    "name": ".dev/captures",
+    "files": ".dev/captures",
+    "recursive": "",
+    "wires": [
+      [
+        "dev_isfile"
+      ]
+    ]
+  },
+  {
+    "id": "dev_isfile",
+    "type": "switch",
+    "z": "dev_tab",
+    "x": 380,
+    "y": 260,
+    "name": "new file",
+    "property": "type",
+    "propertyType": "msg",
+    "rules": [
+      {
+        "t": "eq",
+        "v": "file",
+        "vt": "str"
+      }
+    ],
+    "checkall": "true",
+    "repair": false,
+    "outputs": 1,
+    "wires": [
+      [
+        "dev_read"
+      ]
+    ]
+  },
+  {
+    "id": "dev_read",
+    "type": "file in",
+    "z": "dev_tab",
+    "x": 560,
+    "y": 140,
+    "name": "",
+    "filename": "filename",
+    "filenameType": "msg",
+    "format": "utf8",
+    "chunk": false,
+    "sendError": false,
+    "encoding": "none",
+    "allProps": false,
+    "wires": [
+      [
+        "dev_json"
+      ]
+    ]
+  },
+  {
+    "id": "dev_json",
+    "type": "json",
+    "z": "dev_tab",
+    "x": 710,
+    "y": 140,
+    "name": "",
+    "property": "payload",
+    "action": "obj",
+    "pretty": false,
+    "wires": [
+      [
+        "dev_each"
+      ]
+    ]
+  },
+  {
+    "id": "dev_each",
+    "type": "function",
+    "z": "dev_tab",
+    "x": 880,
+    "y": 140,
+    "name": "one uplink per msg",
+    "func": "const list = Array.isArray(msg.payload) ? msg.payload : [msg.payload];\nreturn [list.map((p) => ({ payload: p, filename: msg.filename }))];",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "wires": [
+      [
+        "dev_loads"
+      ]
+    ]
+  },
+  {
+    "id": "dev_loads",
+    "type": "cth01-loads",
+    "z": "dev_tab",
+    "x": 1080,
+    "y": 140,
+    "name": "",
+    "meter": "dev_meter",
+    "window": 60,
+    "req_kw": true,
+    "req_kwh_fwd": true,
+    "req_a": false,
+    "req_v": false,
+    "req_pf": false,
+    "history": "separate",
+    "wires": [
+      [
+        "dev_dbg_loads"
+      ],
+      [
+        "dev_dbg_rb"
+      ],
+      [
+        "dev_dbg_inc"
+      ]
+    ]
+  },
+  {
+    "id": "dev_dbg_loads",
+    "type": "debug",
+    "z": "dev_tab",
+    "x": 1320,
+    "y": 110,
+    "name": "loads",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "true",
+    "targetType": "full",
+    "statusVal": "",
+    "statusType": "auto",
+    "wires": []
+  },
+  {
+    "id": "dev_dbg_rb",
+    "type": "debug",
+    "z": "dev_tab",
+    "x": 1320,
+    "y": 158,
+    "name": "settings / mode",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "payload",
+    "targetType": "msg",
+    "statusVal": "",
+    "statusType": "auto",
+    "wires": []
+  },
+  {
+    "id": "dev_dbg_inc",
+    "type": "debug",
+    "z": "dev_tab",
+    "x": 1320,
+    "y": 206,
+    "name": "incomplete",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "payload",
+    "targetType": "msg",
+    "statusVal": "",
+    "statusType": "auto",
+    "wires": []
+  },
+  {
+    "id": "dev_go_read",
+    "type": "inject",
+    "z": "dev_tab",
+    "x": 200,
+    "y": 380,
+    "name": "read settings",
+    "props": [],
+    "repeat": "",
+    "once": false,
+    "topic": "",
+    "wires": [
+      [
+        "dev_readset"
+      ]
+    ]
+  },
+  {
+    "id": "dev_readset",
+    "type": "cth01-read-settings",
+    "z": "dev_tab",
+    "x": 420,
+    "y": 380,
+    "name": "",
+    "meter": "dev_meter",
+    "read_ct": true,
+    "read_wiring": true,
+    "read_version": true,
+    "read_report": false,
+    "fPort": 85,
+    "confirmed": false,
+    "wires": [
+      [
+        "dev_dbg_dl"
+      ]
+    ]
+  },
+  {
+    "id": "dev_go_write",
+    "type": "inject",
+    "z": "dev_tab",
+    "x": 200,
+    "y": 440,
+    "name": "write settings",
+    "props": [],
+    "repeat": "",
+    "once": false,
+    "topic": "",
+    "wires": [
+      [
+        "dev_writeset"
+      ]
+    ]
+  },
+  {
+    "id": "dev_writeset",
+    "type": "cth01-write-settings",
+    "z": "dev_tab",
+    "x": 420,
+    "y": 440,
+    "name": "",
+    "meter": "dev_meter",
+    "ct": [
+      {
+        "write": true,
+        "sensor": "rogowski",
+        "mode": "single",
+        "channels": [
+          {
+            "range": 5,
+            "direction": 0
+          },
+          {
+            "range": 5,
+            "direction": 0
+          },
+          {
+            "range": 0,
+            "direction": 0
+          }
+        ]
+      },
+      {
+        "write": true,
+        "sensor": "ct",
+        "mode": "single",
+        "channels": [
+          {
+            "range": 2,
+            "direction": 0
+          },
+          {
+            "range": 2,
+            "direction": 0
+          },
+          {
+            "range": 0,
+            "direction": 0
+          }
+        ]
+      },
+      {
+        "write": true,
+        "sensor": "ct",
+        "mode": "single",
+        "channels": [
+          {
+            "range": 2,
+            "direction": 0
+          },
+          {
+            "range": 2,
+            "direction": 0
+          },
+          {
+            "range": 0,
+            "direction": 0
+          }
+        ]
+      },
+      {
+        "write": true,
+        "sensor": "ct",
+        "mode": "single",
+        "channels": [
+          {
+            "range": 1,
+            "direction": 0
+          },
+          {
+            "range": 1,
+            "direction": 0
+          },
+          {
+            "range": 0,
+            "direction": 0
+          }
+        ]
+      }
+    ],
+    "wiring": false,
+    "fPort": 85,
+    "confirmed": false,
+    "follow": true,
+    "followDelay": 10,
+    "wires": [
+      [
+        "dev_dbg_dl"
+      ]
+    ]
+  },
+  {
+    "id": "dev_dbg_dl",
+    "type": "debug",
+    "z": "dev_tab",
+    "x": 680,
+    "y": 410,
+    "name": "downlinks (not sent)",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "true",
+    "targetType": "full",
+    "statusVal": "",
+    "statusType": "auto",
+    "wires": []
+  },
+  {
+    "id": "dev_meter",
+    "type": "cth01-meter",
+    "name": "Dev CTH01",
+    "devEui": "24e1240000000001",
+    "applicationId": "00000000-0000-4000-8000-000000000001",
+    "service": "split-240",
+    "groups": [
+      {
+        "layout": "split",
+        "channels": [
+          {
+            "key": "main",
+            "label": "Main"
+          },
+          {
+            "key": "",
+            "label": ""
+          },
+          {
+            "key": "",
+            "label": ""
+          }
+        ]
+      },
+      {
+        "layout": "split",
+        "channels": [
+          {
+            "key": "sub_1",
+            "label": "Sub 1"
+          },
+          {
+            "key": "",
+            "label": ""
+          },
+          {
+            "key": "",
+            "label": ""
+          }
+        ]
+      },
+      {
+        "layout": "split",
+        "channels": [
+          {
+            "key": "sub_2",
+            "label": "Sub 2"
+          },
+          {
+            "key": "",
+            "label": ""
+          },
+          {
+            "key": "",
+            "label": ""
+          }
+        ]
+      },
+      {
+        "layout": "split",
+        "channels": [
+          {
+            "key": "load_d",
+            "label": "Load D"
+          },
+          {
+            "key": "",
+            "label": ""
+          },
+          {
+            "key": "",
+            "label": ""
+          }
+        ]
+      }
+    ],
+    "virtualLoads": [
+      {
+        "key": "zone_3",
+        "label": "Zone 3",
+        "members": [
+          {
+            "load": "main",
+            "sign": 1
+          },
+          {
+            "load": "sub_1",
+            "sign": -1
+          },
+          {
+            "load": "sub_2",
+            "sign": -1
+          }
+        ]
+      }
+    ],
+    "applicationName": "energy_meters",
+    "tenantName": "",
+    "location": ""
+  }
+]

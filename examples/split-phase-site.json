@@ -25,108 +25,72 @@
     "applicationId": "",
     "groups": [
       {
-        "sensor": "rogowski",
         "layout": "split",
-        "type": 0,
         "channels": [
           {
-            "range": 5,
-            "direction": 0,
             "key": "main",
             "label": "Main"
           },
           {
-            "range": 5,
-            "direction": 0,
             "key": "",
             "label": ""
           },
           {
-            "range": 0,
-            "direction": 0,
             "key": "",
             "label": ""
           }
-        ],
-        "report": "channels"
+        ]
       },
       {
-        "sensor": "ct",
         "layout": "split",
-        "type": 0,
         "channels": [
           {
-            "range": 2,
-            "direction": 0,
             "key": "sub_1",
             "label": "Sub 1"
           },
           {
-            "range": 2,
-            "direction": 0,
             "key": "",
             "label": ""
           },
           {
-            "range": 0,
-            "direction": 0,
             "key": "",
             "label": ""
           }
-        ],
-        "report": "channels"
+        ]
       },
       {
-        "sensor": "ct",
         "layout": "split",
-        "type": 0,
         "channels": [
           {
-            "range": 2,
-            "direction": 0,
             "key": "sub_2",
             "label": "Sub 2"
           },
           {
-            "range": 2,
-            "direction": 0,
             "key": "",
             "label": ""
           },
           {
-            "range": 0,
-            "direction": 0,
             "key": "",
             "label": ""
           }
-        ],
-        "report": "channels"
+        ]
       },
       {
-        "sensor": "ct",
         "layout": "split",
-        "type": 0,
         "channels": [
           {
-            "range": 1,
-            "direction": 0,
             "key": "load_d",
             "label": "Load D"
           },
           {
-            "range": 1,
-            "direction": 0,
             "key": "",
             "label": ""
           },
           {
-            "range": 0,
-            "direction": 0,
             "key": "",
             "label": ""
           }
-        ],
-        "report": "channels"
+        ]
       }
     ],
     "virtualLoads": [
@@ -295,10 +259,6 @@
     "z": "ex_tab",
     "name": "",
     "meter": "ex_meter",
-    "groupA": true,
-    "groupB": true,
-    "groupC": true,
-    "groupD": true,
     "fPort": 85,
     "confirmed": false,
     "follow": true,
@@ -311,7 +271,85 @@
         "ex_dl_dbg"
       ]
     ],
-    "wiring": false
+    "wiring": false,
+    "ct": [
+      {
+        "write": true,
+        "sensor": "rogowski",
+        "mode": "single",
+        "channels": [
+          {
+            "range": 5,
+            "direction": 0
+          },
+          {
+            "range": 5,
+            "direction": 0
+          },
+          {
+            "range": 0,
+            "direction": 0
+          }
+        ]
+      },
+      {
+        "write": true,
+        "sensor": "ct",
+        "mode": "single",
+        "channels": [
+          {
+            "range": 2,
+            "direction": 0
+          },
+          {
+            "range": 2,
+            "direction": 0
+          },
+          {
+            "range": 0,
+            "direction": 0
+          }
+        ]
+      },
+      {
+        "write": true,
+        "sensor": "ct",
+        "mode": "single",
+        "channels": [
+          {
+            "range": 2,
+            "direction": 0
+          },
+          {
+            "range": 2,
+            "direction": 0
+          },
+          {
+            "range": 0,
+            "direction": 0
+          }
+        ]
+      },
+      {
+        "write": true,
+        "sensor": "ct",
+        "mode": "single",
+        "channels": [
+          {
+            "range": 1,
+            "direction": 0
+          },
+          {
+            "range": 1,
+            "direction": 0
+          },
+          {
+            "range": 0,
+            "direction": 0
+          }
+        ]
+      }
+    ]
   },
   {
     "id": "ex_inj_r",

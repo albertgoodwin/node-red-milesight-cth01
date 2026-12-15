@@ -6,8 +6,8 @@
       name: { value: '' },
       meter: { value: '', type: 'cth01-meter', required: true },
       read_ct: { value: true },
-      read_wiring: { value: false },
-      read_version: { value: false },
+      read_wiring: { value: true },
+      read_version: { value: true },
       read_report: { value: false },
       fPort: { value: 85, validate: RED.validators.number() },
       confirmed: { value: false }
@@ -47,7 +47,10 @@
 </script>
 
 <script type="text/html" data-help-name="cth01-read-settings">
-  <p>Asks the CTH01 to report its settings, by ChirpStack v4 MQTT downlink.</p>
+  <p>Asks the CTH01 to report its settings, by ChirpStack v4 MQTT downlink. Use it to discover how a meter is set
+  up: <code>cth01-loads</code> shows the reply on output 2, checked against the loads in the meter config, and
+  <code>cth01 write settings</code> can copy it.</p>
+  <p>There is no single "read everything" command: each ticked item is its own query, sent together in one downlink.</p>
   <h3>Input</h3>
   <dl class="message-properties">
     <dt class="optional">items <span class="property-type">array</span></dt>

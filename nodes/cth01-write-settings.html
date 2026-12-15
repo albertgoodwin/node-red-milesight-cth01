@@ -1,10 +1,60 @@
 <script type="text/javascript">
+(function () {
+  const LETTERS = ['A', 'B', 'C', 'D'];
+  const LEGS = ['L1', 'L2', 'L3'];
+  const CT_RANGES = [[0, 'unused'], [1, '100 A'], [2, '300 A'], [3, '500 A'], [4, '1000 A']];
+  const ROGOWSKI_RANGES = [[0, 'unused'], [5, '4000 A']];
+
+  function emptyCt() {
+    return LETTERS.map(() => ({ write: true, sensor: 'ct', mode: 'single', channels: [0, 1, 2].map(() => ({ range: 0, direction: 0 })) }));
+  }
+
+  // Older flows kept CT settings in the meter config: use them as the starting point.
+  function fromMeter(meter) {
+    if (!meter) return null;
+    if (Array.isArray(meter.legacyCt) && meter.legacyCt.length) return JSON.parse(JSON.stringify(meter.legacyCt));
+    const groups = meter.groups || [];
+    const has = groups.some((g) => g && (g.sensor || (g.channels || []).some((c) => c && (c.range !== undefined || c.leg))));
+    if (!has) return null;
+    return LETTERS.map((_, i) => {
+      const g = groups[i] || {};
+      const three = Number(g.type) === 1 || g.layout === 'three' || (g.layout === 'split' && g.report === 'group');
+      return {
+        write: true,
+        sensor: g.sensor === 'rogowski' ? 'rogowski' : 'ct',
+        mode: three ? 'three' : 'single',
+        channels: [0, 1, 2].map((c) => {
+          const ch = (g.channels || [])[c] || {};
+          const range = ch.range !== undefined ? Number(ch.range) || 0 : ch.leg && ch.leg !== 'unused' ? Number(g.range) || 0 : 0;
+          return { range, direction: Number(ch.direction) === 1 ? 1 : 0 };
+        })
+      };
+    });
+  }
+
+  function select(options, value) {
+    const s = $('<select>');
+    options.forEach((o) => $('<option>').val(o[0]).text(o[1]).appendTo(s));
+    s.val(String(value));
+    return s;
+  }
+
+  function setRangeOptions(sel, sensor) {
+    const current = Number(sel.val()) || 0;
+    sel.empty();
+    (sensor === 'rogowski' ? ROGOWSKI_RANGES : CT_RANGES).forEach((o) => $('<option>').val(o[0]).text(o[1]).appendTo(sel));
+    if (sensor === 'rogowski') sel.val(current ? '5' : '0');
+    else sel.val(String(current === 5 ? 0 : current));
+  }
+
   RED.nodes.registerType('cth01-write-settings', {
     category: 'Milesight CTH01',
     color: '#9FE1CB',
     defaults: {
       name: { value: '' },
       meter: { value: '', type: 'cth01-meter', required: true },
+      ct: { value: [] },
+      // Up to 0.2.x: which groups to write. Kept so older nodes load correctly; mirrors the ticks in ct.
       groupA: { value: true },
       groupB: { value: true },
       groupC: { value: true },
@@ -22,11 +72,155 @@
     paletteLabel: 'cth01 write settings',
     label: function () {
       return this.name || 'cth01 write settings';
+    },
+    oneditprepare: function () {
+      const node = this;
+      const box = $('#cth01-ct');
+
+      function render(ct) {
+        box.empty();
+        ct.forEach((g, i) => {
+          const block = $('<div class="cth01-group">').attr('data-group', i).appendTo(box);
+          const head = $('<div class="cth01-ghead">').appendTo(block);
+          $('<label class="cth01-gname">').append($('<input type="checkbox" class="g-write">').prop('checked', g.write !== false)).append(' Group ' + LETTERS[i]).appendTo(head);
+          select([['ct', 'CTs'], ['rogowski', 'Rogowski coils']], g.sensor === 'rogowski' ? 'rogowski' : 'ct').addClass('g-sensor').appendTo(head);
+          select([['single', 'single-phase mode'], ['three', 'three-phase mode']], g.mode === 'three' ? 'three' : 'single').addClass('g-mode').appendTo(head);
+          for (let c = 0; c < 3; c++) {
+            const ch = (g.channels && g.channels[c]) || {};
+            const row = $('<div class="cth01-ch">').attr('data-ch', c).appendTo(block);
+            $('<span class="cth01-chname">').text(LETTERS[i] + (c + 1) + ' · ' + LEGS[c]).appendTo(row);
+            const range = Number(ch.range) || 0;
+            select(g.sensor === 'rogowski' ? ROGOWSKI_RANGES : CT_RANGES, g.sensor === 'rogowski' ? (range ? 5 : 0) : (range === 5 ? 0 : range)).addClass('c-range').appendTo(row);
+            select([[0, 'forward'], [1, 'reverse']], Number(ch.direction) === 1 ? 1 : 0).addClass('c-dir').appendTo(row);
+            $('<span class="cth01-load">').appendTo(row);
+          }
+        });
+        refresh();
+      }
+
+      // Show which load each channel belongs to, from the selected meter config.
+      function loadNames() {
+        const meter = RED.nodes.node($('#node-input-meter').val());
+        const names = {};
+        ((meter && meter.groups) || []).forEach((g, i) => {
+          const ch = g.channels || [];
+          const key = (c) => (ch[c] && ch[c].key) || '';
+          for (let c = 0; c < 3; c++) {
+            const grouped = (g.layout === 'split' && c < 2) || g.layout === 'three';
+            names[LETTERS[i] + (c + 1)] = grouped ? key(0) : key(c);
+          }
+        });
+        return names;
+      }
+
+      function refresh() {
+        const names = loadNames();
+        let rogowski = false;
+        box.find('.cth01-group').each(function () {
+          const block = $(this);
+          const i = Number(block.attr('data-group'));
+          rogowski = rogowski || block.find('.g-sensor').val() === 'rogowski';
+          block.find('.cth01-ch').each(function () {
+            const row = $(this);
+            const id = LETTERS[i] + (Number(row.attr('data-ch')) + 1);
+            row.find('.c-dir').prop('disabled', row.find('.c-range').val() === '0');
+            row.find('.cth01-load').text(names[id] ? '→ ' + names[id] : '');
+          });
+        });
+        $('#cth01-range5').toggle(rogowski);
+      }
+
+      box.on('change', '.g-sensor', function () {
+        const sensor = $(this).val();
+        $(this).closest('.cth01-group').find('.c-range').each(function () {
+          setRangeOptions($(this), sensor);
+        });
+        refresh();
+      });
+      box.on('change', '.c-range', refresh);
+      $('#node-input-meter').on('change', refresh);
+
+      let ct = Array.isArray(node.ct) && node.ct.length === 4 ? node.ct : null;
+      if (!ct) {
+        // Older node: group checkboxes here, CT settings in the meter config
+        ct = fromMeter(RED.nodes.node(node.meter)) || emptyCt();
+        ['A', 'B', 'C', 'D'].forEach((l, i) => {
+          ct[i].write = node['group' + l] !== false;
+        });
+      }
+      render(ct);
+
+      $('#cth01-copy').on('click', function () {
+        const meter = RED.nodes.node($('#node-input-meter').val());
+        if (!meter || !meter.devEui) return RED.notify('Pick a meter first.', 'warning');
+        $.getJSON('cth01-meter/settings/' + encodeURIComponent(String(meter.devEui).toLowerCase()))
+          .done(function (s) {
+            const now = current();
+            LETTERS.forEach((l, i) => {
+              const g = s.groups && s.groups[l];
+              if (!g) return;
+              now[i].sensor = g.sensor;
+              now[i].mode = g.mode;
+              now[i].channels = g.channels.map((c) => ({ range: c.range, direction: c.direction === 'reverse' ? 1 : 0 }));
+            });
+            render(now);
+            RED.notify('Copied the settings the meter reported at ' + new Date(s.at).toLocaleTimeString() + '.', 'success');
+          })
+          .fail(function () {
+            RED.notify('No settings reply from this meter since Node-RED started. Send a cth01 read settings first.', 'warning');
+          });
+      });
+
+      $('#cth01-modes').on('click', function () {
+        const meter = RED.nodes.node($('#node-input-meter').val());
+        if (!meter) return RED.notify('Pick a meter first.', 'warning');
+        const now = current();
+        (meter.groups || []).forEach((g, i) => {
+          now[i].mode = g.layout === 'three' ? 'three' : 'single';
+        });
+        render(now);
+      });
+
+      function current() {
+        return box.find('.cth01-group').toArray().map((block) => {
+          block = $(block);
+          return {
+            write: block.find('.g-write').prop('checked'),
+            sensor: block.find('.g-sensor').val(),
+            mode: block.find('.g-mode').val(),
+            channels: [0, 1, 2].map((c) => {
+              const row = block.find('.cth01-ch[data-ch=' + c + ']');
+              return { range: Number(row.find('.c-range').val()), direction: Number(row.find('.c-dir').val()) };
+            })
+          };
+        });
+      }
+      node._cth01Current = current;
+    },
+    oneditsave: function () {
+      this.ct = this._cth01Current();
+      delete this._cth01Current;
+      ['A', 'B', 'C', 'D'].forEach((l, i) => (this['group' + l] = this.ct[i].write));
+    },
+    oneditcancel: function () {
+      delete this._cth01Current;
     }
   });
+})();
 </script>
 
 <script type="text/html" data-template-name="cth01-write-settings">
+  <style>
+    .cth01-group { border: 1px solid var(--red-ui-secondary-border-color, #ddd); border-radius: 4px; padding: 6px 8px; margin-top: 8px; }
+    .cth01-ghead { display: flex; gap: 6px; align-items: center; margin-bottom: 4px; }
+    .cth01-gname { font-weight: bold; width: 90px; margin: 0; }
+    .cth01-gname input { width: auto; margin: 0 4px 0 0; }
+    .cth01-ghead select { width: auto; }
+    .cth01-ch { display: flex; gap: 6px; align-items: center; margin-top: 3px; font-size: 12px; }
+    .cth01-chname { width: 90px; color: var(--red-ui-secondary-text-color, #888); }
+    .cth01-ch select { width: 100px; height: 26px; font-size: 12px; padding: 0 2px; }
+    .cth01-load { color: var(--red-ui-secondary-text-color, #888); font-style: italic; }
+  </style>
   <div class="form-row">
     <label for="node-input-name"><i class="fa fa-tag"></i> Name</label>
     <input type="text" id="node-input-name">
@@ -36,13 +230,19 @@
     <input type="text" id="node-input-meter">
   </div>
   <div class="form-row">
-    <label>CT groups</label>
-    <label style="width:auto"><input type="checkbox" id="node-input-groupA" style="width:auto"> A</label>&nbsp;
-    <label style="width:auto"><input type="checkbox" id="node-input-groupB" style="width:auto"> B</label>&nbsp;
-    <label style="width:auto"><input type="checkbox" id="node-input-groupC" style="width:auto"> C</label>&nbsp;
-    <label style="width:auto"><input type="checkbox" id="node-input-groupD" style="width:auto"> D</label>
+    <label>CT settings</label>
+    <button type="button" id="cth01-copy" class="red-ui-button red-ui-button-small"><i class="fa fa-download"></i> copy from meter</button>
+    <button type="button" id="cth01-modes" class="red-ui-button red-ui-button-small"><i class="fa fa-magic"></i> modes from loads</button>
   </div>
-  <div class="form-row">
+  <div class="form-tips" style="margin-bottom:4px">Ticked groups are written. <i>Copy from meter</i> fills in what the meter
+    last reported (send a <code>cth01 read settings</code> first). <i>Modes from loads</i> sets three-phase mode for
+    three-phase loads and single-phase mode for the rest.</div>
+  <div id="cth01-ct"></div>
+  <div id="cth01-range5" class="form-tips" style="display:none; margin-top:6px">
+    <i class="fa fa-warning"></i> Rogowski coils: all channels in the group must be coils, and the meter applies 4000 A to the
+    whole group. Some firmware (seen on v1.1) ignores 4000 A over LoRaWAN; set it with Milesight ToolBox over Bluetooth.
+  </div>
+  <div class="form-row" style="margin-top:10px">
     <label>Wiring</label>
     <label style="width:auto"><input type="checkbox" id="node-input-wiring" style="width:auto"> write the service's wiring mode
       (4-wire, or 3-wire for delta)</label>
@@ -57,23 +257,22 @@
     <input type="checkbox" id="node-input-follow" style="width:auto"> after
     <input type="number" id="node-input-followDelay" style="width:60px"> seconds
   </div>
-  <div class="form-tips">
-    Values come from the meter config node. Wire the output to an <code>mqtt out</code> node on the ChirpStack broker;
-    each message carries its own topic. Range 5 (4000 A Rogowski) may be ignored over LoRaWAN by some firmware;
-    set it with Milesight ToolBox if the readback still shows the old range.
-  </div>
+  <div class="form-tips">Wire the output to an <code>mqtt out</code> node on the ChirpStack broker; each message carries its own topic.</div>
 </script>
 
 <script type="text/html" data-help-name="cth01-write-settings">
-  <p>Writes the CT group settings, and optionally the wiring mode, from the meter config to the CTH01 by ChirpStack v4 MQTT downlink.</p>
-  <p>Each group is written with its channel ranges and directions, and with the meter's single-phase or three-phase
-  mode: three-phase for three-phase groups and split-phase groups reported as group totals.</p>
+  <p>Writes CT settings, and optionally the wiring mode, to the CTH01 by ChirpStack v4 MQTT downlink. Use it if you
+  manage the meter's settings from Node-RED instead of Milesight ToolBox.</p>
+  <p>For each ticked group: the sensor (CTs or Rogowski coils), the meter's mode (single-phase: a value per channel;
+  three-phase: one value for the group), and per channel the CT range and direction.</p>
+  <p>Single-channel loads need their group in single-phase mode. Split-phase and three-phase loads work in either mode;
+  three-phase mode sends fewer bytes but no per-leg power.</p>
   <p>The wiring mode comes from the meter's service: three-wire for delta, four-wire for the others. Milesight's
   documents disagree on what this setting is called, so read the settings back after writing it.</p>
   <h3>Input</h3>
   <dl class="message-properties">
     <dt class="optional">groups <span class="property-type">array</span></dt>
-    <dd>Letters of the groups to write, e.g. <code>["A","C"]</code>. Overrides the checkboxes.</dd>
+    <dd>Letters of the groups to write, e.g. <code>["A","C"]</code>. Overrides the ticks.</dd>
     <dt class="optional">wiring <span class="property-type">boolean</span></dt>
     <dd>Whether to write the wiring mode (command <code>0x66</code>). Overrides the checkbox.</dd>
   </dl>
@@ -87,6 +286,6 @@
     <dt>cth01 <span class="property-type">object</span></dt>
     <dd>The group and command bytes in hex, for logging.</dd>
   </dl>
-  <p>When <b>Read back</b> is ticked, a CT settings read follows after the delay. The reply arrives on output 2 of
-  <code>cth01-loads</code>, compared against the config.</p>
+  <p>When <b>Read back</b> is ticked, a settings read follows after the delay. The reply arrives on output 2 of
+  <code>cth01-loads</code>, checked against the loads in the meter config.</p>
 </script>

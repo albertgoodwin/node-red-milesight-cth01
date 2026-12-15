@@ -12,17 +12,18 @@ const uplink = require('./fixtures/uplink-split-phase.json');
 
 helper.init(require.resolve('node-red'));
 
-const split = (sensor, range, key) => ({ sensor, layout: 'split', channels: [{ range, direction: 0, key }, { range, direction: 0 }, { range: 0, direction: 0 }] });
+const split = (key) => ({ layout: 'split', channels: [{ key }, {}, {}] });
+const ctGroup = (write, range) => ({ write, sensor: 'ct', mode: 'single', channels: [{ range, direction: 0 }, { range, direction: 0 }, { range: 0, direction: 0 }] });
 const meterConfig = {
   id: 'm1',
   type: 'cth01-meter',
   name: 'Example CTH01',
   devEui: '24E1240000000001',
   groups: [
-    split('rogowski', 5, 'site_main'),
-    split('ct', 2, 'site_sub1'),
-    split('ct', 2, 'site_sub2'),
-    split('ct', 1, '')
+    split('site_main'),
+    split('site_sub1'),
+    split('site_sub2'),
+    split('')
   ],
   virtualLoads: [{ key: 'site_zone3', label: 'Zone 3', members: [{ load: 'site_main', sign: 1 }, { load: 'site_sub1', sign: -1 }, { load: 'site_sub2', sign: -1 }] }],
   applicationName: 'energy_meters'
@@ -87,7 +88,7 @@ test('cth01-write-settings sends one downlink per group', async () => {
   await load([meterNode, loadsNode, writeNode], [
     meterConfig,
     { id: 'n1', type: 'cth01-loads', meter: 'm1', window: 60, wires: [[], [], []] },
-    { id: 'w1', type: 'cth01-write-settings', meter: 'm1', groupA: false, groupB: true, groupC: true, groupD: false, fPort: 85, follow: false, wires: [['out']] },
+    { id: 'w1', type: 'cth01-write-settings', meter: 'm1', ct: [ctGroup(false, 5), ctGroup(true, 2), ctGroup(true, 2), ctGroup(false, 1)], fPort: 85, follow: false, wires: [['out']] },
     { id: 'out', type: 'helper' }
   ]);
   const received = [];
@@ -114,4 +115,42 @@ test('cth01-read-settings sends the selected read commands', async () => {
   });
   assert.equal(msg.cth01.hex, 'ef0167ef0168ef0169ef016aef01da');
   assert.equal(Buffer.from(msg.payload.data, 'base64').toString('hex'), 'ef0167ef0168ef0169ef016aef01da');
+});
+
+test('cth01-write-settings still works with CT settings kept in a 0.2.x meter config', async () => {
+  const v02 = (sensor, range, key) => ({ sensor, layout: 'split', report: 'channels', type: 0, channels: [{ range, direction: 0, key }, { range, direction: 0 }, { range: 0, direction: 0 }] });
+  await load([meterNode, writeNode], [
+    Object.assign({}, meterConfig, { applicationId: '00000000-0000-4000-8000-000000000001', groups: [v02('rogowski', 5, 'a'), v02('ct', 2, 'b'), v02('ct', 2, 'c'), v02('ct', 1, 'd')] }),
+    { id: 'w1', type: 'cth01-write-settings', meter: 'm1', groupA: true, groupB: false, groupC: false, groupD: false, fPort: 85, follow: false, wires: [['out']] },
+    { id: 'out', type: 'helper' }
+  ]);
+  const msg = await new Promise((resolve) => {
+    helper.getNode('out').on('input', resolve);
+    helper.getNode('w1').receive({});
+  });
+  assert.equal(msg.cth01.hex, '6700000500000500000500');
+});
+
+test('cth01-loads reports group modes and settings replies on output 2', async () => {
+  await load([meterNode, loadsNode], [
+    Object.assign({}, meterConfig, { groups: [{ layout: 'single', channels: [{ key: 'pump' }, { key: 'fan' }] }, split('sub'), split(''), split('')], virtualLoads: [] }),
+    { id: 'n1', type: 'cth01-loads', meter: 'm1', window: 60, wires: [[], ['out'], []] },
+    { id: 'out', type: 'helper' }
+  ]);
+  const received = [];
+  const done = new Promise((resolve) => helper.getNode('out').on('input', (msg) => { received.push(msg); if (received.length === 2) resolve(); }));
+  const object = {
+    active_power1: { mask1: 0, mask2: 1, group1_value: 10, group2: { chan1: 1, chan2: 2, chan3: 0 } },
+    forward_active_energy1: { mask1: 0, mask2: 1, group1_value: 50, group2: { chan1: 5, chan2: 6, chan3: 0 } }
+  };
+  helper.getNode('n1').receive({ payload: { time: uplink.time, deviceInfo: uplink.deviceInfo, object } });
+  helper.getNode('n1').receive({ payload: { time: uplink.time, deviceInfo: uplink.deviceInfo, object: { current_interface1: { type: 1, config: [{ direction: 0, range: 2 }, { direction: 0, range: 2 }, { direction: 0, range: 0 }] } } } });
+  await done;
+
+  assert.equal(received[0].topic, 'cth01/modes');
+  assert.deepEqual(received[0].payload.modes, { A: 'three', B: 'single' });
+  assert.deepEqual(received[0].payload.issues[0].loads, ['pump', 'fan']);
+  assert.equal(received[1].topic, 'cth01/settings');
+  assert.equal(received[1].payload.groups.A.mode, 'three');
+  assert.ok(received[1].payload.issues.some((i) => i.level === 'error' && i.group === 'A'));
 });

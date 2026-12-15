@@ -15,7 +15,7 @@
     },
     inputs: 1,
     outputs: 3,
-    outputLabels: ['loads', 'settings readback', 'incomplete'],
+    outputLabels: ['loads', 'meter settings and modes', 'incomplete'],
     icon: 'font-awesome/fa-bolt',
     paletteLabel: 'cth01 loads',
     label: function () {
@@ -75,13 +75,27 @@
         <dd>Routing values for a downstream database insert.</dd>
       </dl>
     </li>
-    <li>Settings readback: CT settings reported by the meter, compared with the meter config.</li>
-    <li>Incomplete: loads that never completed within the window.</li>
+    <li>Meter settings and modes
+      <dl class="message-properties">
+        <dt>topic <span class="property-type">string</span></dt>
+        <dd><code>cth01/modes</code> when a group is first seen in, or changes, single-phase or three-phase mode;
+        <code>cth01/settings</code> when the meter answers a <code>cth01 read settings</code>.</dd>
+        <dt>payload <span class="property-type">object</span></dt>
+        <dd><code>modes</code> or <code>groups</code> (mode, sensor, and per channel the CT range and direction),
+        <code>wiring</code>, and <code>issues</code>: loads the meter's settings block or get wrong, such as a
+        single-channel load in a group that is in three-phase mode, or a channel in a load with no CT range set.</dd>
+      </dl>
+    </li>
+    <li>Incomplete: loads that never completed within the window, with the group modes seen and any issues.</li>
   </ol>
   <h3>Details</h3>
   <p>The CTH01 splits a reading over several uplinks when it reports many items. A load is released once every
   required quantity for each of its channels has arrived within the window. Virtual loads are released once all
   their members have been released. Stored records (sent after a coverage gap) carry their own timestamps and are
   released separately.</p>
+  <p>Each group's mode is read from the uplinks: in single-phase mode the meter sends a value per channel, in
+  three-phase mode one value for the group (current stays per channel). Split-phase and three-phase loads use the
+  channel values when they are there and the group value otherwise, so they are released in either mode.
+  Single-channel loads need single-phase mode.</p>
   <p>Energy values are the meter's running totals, passed on as reported.</p>
 </script>

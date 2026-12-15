@@ -3,14 +3,16 @@
 Node-RED nodes for the **Milesight CTH01** LoRaWAN multi-circuit power monitor on **ChirpStack v4**.
 
 The CTH01 measures up to 12 current channels in four groups (A–D) against three voltage inputs. These
-nodes let you describe how a meter is wired and which loads it measures, then turn each decoded uplink
-into **one standalone single-meter message per load**, so the loads can flow into the same storage,
+nodes let you describe which loads a meter measures, then turn each decoded uplink into **one standalone
+single-meter message per load**, so the loads can flow into the same storage,
 dashboards and alerts as any other energy meter.
 
-- `cth01-meter` (config): CT groups, the leg each channel measures, loads and virtual loads.
-- `cth01-loads`: buffers split uplinks and releases each load once its reading is complete.
-- `cth01-write-settings`: writes the CT group settings to the meter by downlink.
-- `cth01-read-settings`: asks the meter to report its settings.
+- `cth01-meter` (config): the loads: which channels make up each load, their keys, and virtual loads.
+- `cth01-loads`: buffers split uplinks, follows each group's mode, and releases each load once its
+  reading is complete.
+- `cth01-read-settings`: asks the meter to report its settings (discovery).
+- `cth01-write-settings` (optional): writes CT sizes, directions and modes to the meter by downlink,
+  if you manage them from Node-RED instead of Milesight ToolBox.
 
 ## Install
 
@@ -34,7 +36,7 @@ Requires Node-RED 3.0 or later and Node.js 18 or later.
 
 ```
 [mqtt in: application/+/device/+/event/up] → [switch: is CTH01?] → [cth01-loads] → your database insert
-                                                                         ├─ output 2: settings readback
+                                                                         ├─ output 2: meter settings and modes
                                                                          └─ output 3: incomplete
 [inject] → [cth01-write-settings] ─┐
 [inject] → [cth01-read-settings] ──┴→ [mqtt out]
@@ -43,6 +45,10 @@ Requires Node-RED 3.0 or later and Node.js 18 or later.
 Import the example from **Menu → Import → Examples → @cpautomation/node-red-milesight-cth01**.
 
 ## Describing a meter
+
+The meter config describes **loads**, not how the meter is set up. CT sizes, directions and each group's
+single-phase or three-phase mode live in the meter itself (set with ToolBox, or with
+`cth01-write-settings`). `cth01-loads` reads each group's mode from the uplinks and adapts.
 
 In the `cth01-meter` config node:
 
@@ -62,34 +68,39 @@ In the `cth01-meter` config node:
    leg-to-neutral readings whether the legs are 120° or 180° apart. Only a delta (no neutral) needs the
    meter's three-wire mode. Milesight's documents disagree on what command 0x66 is called (four-wire /
    three-wire vs single-phase / three-phase), so read it back after writing it.
-3. **CT groups and loads**: for each group A–D, pick the sensor and the layout, then for each channel
-   its range and direction, and a key where the layout needs one.
+3. **Loads**: for each group A–D, pick the layout, then give each load a key (and optionally a label).
 
-   | Layout | Loads | Meter setting |
+   | Layout | Loads | Meter mode it works with |
    |---|---|---|
-   | single-phase × 3 | each used channel is its own load, with its own key | single-phase |
-   | split-phase (1+2) | channels 1+2 are one load (L1 + L2); channel 3 can be a separate load | single-phase |
-   | split-phase (1+2), meter totals | the meter adds channels 1+2 itself; channel 3 must be unused | three-phase |
-   | three-phase (1+2+3) | channels 1–3 are one load | three-phase |
+   | single-phase × 3 | each channel with a key is its own load | single-phase only |
+   | split-phase (1+2) | channels 1+2 are one load (L1 + L2); channel 3 can be a separate load | either |
+   | three-phase (1+2+3) | channels 1–3 are one load | either |
 
    - Each channel's voltage reference is fixed by its position: channel 1 of every group uses L1 (V1),
      channel 2 uses L2 (V2), channel 3 uses L3 (V3). A single-phase load on channel 3 only reads
      correctly if V3 is wired.
-   - Range is set per channel, so CT sizes can be mixed in a group: 100, 300, 500 or 1000 A.
-     **Rogowski coils** (4000 A) must be used on every channel of their group, and the meter applies
-     4000 A to the whole group. Unused channels are written with range 0 and ignored.
    - The key becomes the device name of the released meter, so keep it stable.
-   - **Meter totals** makes uplinks smaller (one value per group instead of three), so a reading is
-     less likely to be split over several uplinks. You lose per-leg power, energy and power factor;
-     per-leg current is still reported. Test it on your meter before relying on it.
 4. **Virtual loads**: a signed sum of keys, e.g. `+ main - sub_1 - sub_2`, or `+ feeder_1 + feeder_2`
    for parallel conductors. Virtual loads may reference other virtual loads.
 5. **Application ID** (advanced) is only used for downlinks. When blank, the ChirpStack application ID
    from the meter's latest uplink is used.
 
+### Single-phase and three-phase mode
+
+The meter reports each group in one of two modes, set per group in the meter:
+
+- **single-phase mode**: a value per channel for power, energy and power factor.
+- **three-phase mode**: one value for the whole group (smaller uplinks, so a reading is less likely to be
+  split); current is still per channel.
+
+Split-phase and three-phase loads use the channel values when they are there and the group value
+otherwise, so they work in either mode. Single-channel loads need single-phase mode: if their group is in
+three-phase mode, `cth01-loads` shows it in its status and on output 2, and those loads are not released.
+In three-phase mode the group value includes channel 3, so a split-phase load's total does too.
+
 ### Example: 120/240 V split-phase site
 
-| Group | Sensor | Layout | Channels | Key |
+| Group | Sensors (in the meter) | Layout | Channels | Key |
 |---|---|---|---|---|
 | A | 4000 A Rogowski | split-phase | A1 (L1) + A2 (L2) | `main` |
 | B | 300 A CTs | split-phase | B1 (L1) + B2 (L2) | `sub_1` |
@@ -154,17 +165,45 @@ reported on output 3.
 Stored records, which the meter sends after a coverage gap, carry their own timestamps and are released
 separately, so they never mix with live values.
 
-## Writing and reading settings
+## Reading and writing settings
 
-`cth01-write-settings` sends one downlink per selected group (commands `0x67`–`0x6a`, fPort 85) and, by
-default, a settings read 10 s later. The meter's reply arrives on output 2 of `cth01-loads`, compared with
-the config node.
+`cth01-read-settings` asks the meter for its CT settings, wiring mode and firmware version (each is its
+own `0xEF` query; there is no single "read everything" command). The reply arrives on output 2 of
+`cth01-loads` as `cth01/settings`: each group's mode, sensor, and per channel the CT range and direction,
+plus `issues` such as a single-channel load in a three-phase group, or a channel in a load with no CT
+range set. Output 2 also sends `cth01/modes` whenever a group is first seen in, or changes, mode.
 
-Known behaviour: firmware v1.1 has been seen to ignore range code 5 (4000 A Rogowski) over LoRaWAN while
-accepting other codes. If the readback still shows the old range, set that group with **Milesight
-ToolBox** over Bluetooth, then read settings again.
+`cth01-write-settings` holds the CT settings to write: per group the sensor, the mode, and per channel
+the range and direction. **Copy from meter** fills them in from the last settings reply; **Modes from
+loads** picks three-phase mode for three-phase loads and single-phase mode for the rest. It sends one
+downlink per ticked group (commands `0x67`–`0x6a`, fPort 85) and, by default, a settings read 10 s later.
 
-Changing a group's range resets its energy totals on the meter.
+- Range is set per channel, so CT sizes can be mixed in a group: 100, 300, 500 or 1000 A.
+  **Rogowski coils** (4000 A) must be used on every channel of their group, and the meter applies
+  4000 A to the whole group.
+- Firmware v1.1 has been seen to ignore range code 5 (4000 A Rogowski) over LoRaWAN while accepting
+  other codes. If the readback still shows the old range, set that group with **Milesight ToolBox**
+  over Bluetooth.
+- Changing a group's range resets its energy totals on the meter.
+
+### Upgrading from 0.2.x
+
+Older meter configs held CT sizes and a "meter totals" option. Loads keep working without changes. The
+CT settings are kept with the meter config and used by `cth01-write-settings` until you open that node
+and save it, which moves them onto it.
+
+## Developing
+
+```
+npm install
+npm run dev
+```
+
+starts Node-RED on http://127.0.0.1:1899 with this package linked in, from a git-ignored `.dev/` folder,
+and restarts it when a file in `lib/` or `nodes/` changes (reload the editor to see editor changes).
+The dev flow replays the uplinks in `test/fixtures/`, and any ChirpStack uplink JSON you drop into
+`.dev/captures/` (one uplink or an array). Downlinks go to a debug node, not to a broker.
+`npm run dev -- --reset` restores the dev flow; `npm test` runs the tests.
 
 ## Licence
 
