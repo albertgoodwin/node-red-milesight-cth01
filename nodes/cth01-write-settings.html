@@ -1,0 +1,80 @@
+<script type="text/javascript">
+  RED.nodes.registerType('cth01-write-settings', {
+    category: 'Milesight CTH01',
+    color: '#9FE1CB',
+    defaults: {
+      name: { value: '' },
+      meter: { value: '', type: 'cth01-meter', required: true },
+      groupA: { value: true },
+      groupB: { value: true },
+      groupC: { value: true },
+      groupD: { value: true },
+      fPort: { value: 85, validate: RED.validators.number() },
+      confirmed: { value: false },
+      follow: { value: true },
+      followDelay: { value: 10, validate: RED.validators.number() }
+    },
+    inputs: 1,
+    outputs: 1,
+    outputLabels: ['downlink (mqtt out)'],
+    icon: 'font-awesome/fa-upload',
+    paletteLabel: 'cth01 write settings',
+    label: function () {
+      return this.name || 'cth01 write settings';
+    }
+  });
+</script>
+
+<script type="text/html" data-template-name="cth01-write-settings">
+  <div class="form-row">
+    <label for="node-input-name"><i class="fa fa-tag"></i> Name</label>
+    <input type="text" id="node-input-name">
+  </div>
+  <div class="form-row">
+    <label for="node-input-meter"><i class="fa fa-tachometer"></i> Meter</label>
+    <input type="text" id="node-input-meter">
+  </div>
+  <div class="form-row">
+    <label>CT groups</label>
+    <label style="width:auto"><input type="checkbox" id="node-input-groupA" style="width:auto"> A</label>&nbsp;
+    <label style="width:auto"><input type="checkbox" id="node-input-groupB" style="width:auto"> B</label>&nbsp;
+    <label style="width:auto"><input type="checkbox" id="node-input-groupC" style="width:auto"> C</label>&nbsp;
+    <label style="width:auto"><input type="checkbox" id="node-input-groupD" style="width:auto"> D</label>
+  </div>
+  <div class="form-row">
+    <label for="node-input-fPort">fPort</label>
+    <input type="number" id="node-input-fPort" style="width:80px">
+    <label style="width:auto; margin-left:12px"><input type="checkbox" id="node-input-confirmed" style="width:auto"> confirmed</label>
+  </div>
+  <div class="form-row">
+    <label for="node-input-follow">Read back</label>
+    <input type="checkbox" id="node-input-follow" style="width:auto"> after
+    <input type="number" id="node-input-followDelay" style="width:60px"> seconds
+  </div>
+  <div class="form-tips">
+    Values come from the meter config node. Wire the output to an <code>mqtt out</code> node on the ChirpStack broker;
+    each message carries its own topic. Range 5 (4000 A Rogowski) may be ignored over LoRaWAN by some firmware;
+    set it with Milesight ToolBox if the readback still shows the old range.
+  </div>
+</script>
+
+<script type="text/html" data-help-name="cth01-write-settings">
+  <p>Writes the CT group settings from the meter config to the CTH01 by ChirpStack v4 MQTT downlink.</p>
+  <h3>Input</h3>
+  <dl class="message-properties">
+    <dt class="optional">groups <span class="property-type">array</span></dt>
+    <dd>Letters of the groups to write, e.g. <code>["A","C"]</code>. Overrides the checkboxes.</dd>
+  </dl>
+  <h3>Output</h3>
+  <p>One message per group, ready for an <code>mqtt out</code> node:</p>
+  <dl class="message-properties">
+    <dt>topic <span class="property-type">string</span></dt>
+    <dd><code>application/{applicationId}/device/{devEui}/command/down</code></dd>
+    <dt>payload <span class="property-type">object</span></dt>
+    <dd><code>{ devEui, confirmed, fPort, data }</code>, data in base64.</dd>
+    <dt>cth01 <span class="property-type">object</span></dt>
+    <dd>The group and command bytes in hex, for logging.</dd>
+  </dl>
+  <p>When <b>Read back</b> is ticked, a CT settings read follows after the delay. The reply arrives on output 2 of
+  <code>cth01-loads</code>, compared against the config.</p>
+</script>

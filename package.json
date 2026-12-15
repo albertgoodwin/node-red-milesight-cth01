@@ -1,0 +1,47 @@
+{
+  "name": "@cpautomation/node-red-milesight-cth01",
+  "version": "0.1.0",
+  "description": "Node-RED nodes for the Milesight CTH01 multi-circuit power monitor on ChirpStack v4: define CTs and loads, buffer split uplinks, release each load as a standalone meter reading, and write/read CT settings by downlink.",
+  "keywords": [
+    "node-red",
+    "milesight",
+    "cth01",
+    "lorawan",
+    "chirpstack",
+    "energy",
+    "power-monitor",
+    "submetering",
+    "current-transformer"
+  ],
+  "author": "cpautomation",
+  "license": "MIT",
+  "engines": {
+    "node": ">=18"
+  },
+  "node-red": {
+    "version": ">=3.0.0",
+    "nodes": {
+      "cth01-meter": "nodes/cth01-meter.js",
+      "cth01-loads": "nodes/cth01-loads.js",
+      "cth01-write-settings": "nodes/cth01-write-settings.js",
+      "cth01-read-settings": "nodes/cth01-read-settings.js"
+    }
+  },
+  "files": [
+    "lib/",
+    "nodes/",
+    "examples/",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node --test --test-concurrency=1 test/"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "devDependencies": {
+    "node-red": "^5.0.10",
+    "node-red-node-test-helper": "^0.3.6"
+  }
+}

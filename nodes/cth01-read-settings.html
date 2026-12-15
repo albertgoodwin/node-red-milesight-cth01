@@ -1,0 +1,57 @@
+<script type="text/javascript">
+  RED.nodes.registerType('cth01-read-settings', {
+    category: 'Milesight CTH01',
+    color: '#9FE1CB',
+    defaults: {
+      name: { value: '' },
+      meter: { value: '', type: 'cth01-meter', required: true },
+      read_ct: { value: true },
+      read_version: { value: false },
+      read_report: { value: false },
+      fPort: { value: 85, validate: RED.validators.number() },
+      confirmed: { value: false }
+    },
+    inputs: 1,
+    outputs: 1,
+    outputLabels: ['downlink (mqtt out)'],
+    icon: 'font-awesome/fa-download',
+    paletteLabel: 'cth01 read settings',
+    label: function () {
+      return this.name || 'cth01 read settings';
+    }
+  });
+</script>
+
+<script type="text/html" data-template-name="cth01-read-settings">
+  <div class="form-row">
+    <label for="node-input-name"><i class="fa fa-tag"></i> Name</label>
+    <input type="text" id="node-input-name">
+  </div>
+  <div class="form-row">
+    <label for="node-input-meter"><i class="fa fa-tachometer"></i> Meter</label>
+    <input type="text" id="node-input-meter">
+  </div>
+  <div class="form-row">
+    <label>Read</label>
+    <label style="width:auto"><input type="checkbox" id="node-input-read_ct" style="width:auto"> CT groups</label>&nbsp;
+    <label style="width:auto"><input type="checkbox" id="node-input-read_version" style="width:auto"> version</label>&nbsp;
+    <label style="width:auto"><input type="checkbox" id="node-input-read_report" style="width:auto"> report items</label>
+  </div>
+  <div class="form-row">
+    <label for="node-input-fPort">fPort</label>
+    <input type="number" id="node-input-fPort" style="width:80px">
+    <label style="width:auto; margin-left:12px"><input type="checkbox" id="node-input-confirmed" style="width:auto"> confirmed</label>
+  </div>
+</script>
+
+<script type="text/html" data-help-name="cth01-read-settings">
+  <p>Asks the CTH01 to report its settings, by ChirpStack v4 MQTT downlink.</p>
+  <h3>Input</h3>
+  <dl class="message-properties">
+    <dt class="optional">items <span class="property-type">array</span></dt>
+    <dd>Any of <code>"ct"</code>, <code>"version"</code>, <code>"report"</code>. Overrides the checkboxes.</dd>
+  </dl>
+  <h3>Output</h3>
+  <p>One message for an <code>mqtt out</code> node, topic <code>application/{applicationId}/device/{devEui}/command/down</code>.
+  The meter answers in its next uplink; <code>cth01-loads</code> sends the result on output 2.</p>
+</script>

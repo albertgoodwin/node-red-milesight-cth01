@@ -1,0 +1,245 @@
+<script type="text/javascript">
+(function () {
+  const LETTERS = ['A', 'B', 'C', 'D'];
+  const RANGES = [[0, 'none'], [1, '100 A'], [2, '300 A'], [3, '500 A'], [4, '1000 A'], [5, '4000 A (Rogowski)']];
+  const LEGS = ['unused', 'L1', 'L2', 'L3'];
+
+  function defaultGroups() {
+    return LETTERS.map(() => ({ sensor: 'none', range: 0, type: 0, channels: [0, 1, 2].map(() => ({ leg: 'unused', direction: 0 })) }));
+  }
+
+  function select(options, value) {
+    const s = $('<select style="width:100%">');
+    options.forEach((o) => {
+      const v = Array.isArray(o) ? o[0] : o;
+      const l = Array.isArray(o) ? o[1] : o;
+      $('<option>').val(v).text(l).appendTo(s);
+    });
+    s.val(String(value));
+    return s;
+  }
+
+  RED.nodes.registerType('cth01-meter', {
+    category: 'config',
+    defaults: {
+      name: { value: '' },
+      devEui: { value: '', required: true, validate: RED.validators.regex(/^[0-9a-fA-F]{16}$/) },
+      applicationId: { value: '', required: true },
+      service: { value: 'split-phase' },
+      groups: { value: defaultGroups() },
+      voltages: { value: [{ leg: 'L1' }, { leg: 'L2' }, { leg: 'unused' }] },
+      loads: { value: [] },
+      virtualLoads: { value: [] },
+      applicationName: { value: 'energy_meters' },
+      tenantName: { value: '' },
+      location: { value: '' }
+    },
+    label: function () {
+      return this.name || this.devEui || 'CTH01 meter';
+    },
+    oneditprepare: function () {
+      const node = this;
+      const groups = Array.isArray(node.groups) && node.groups.length === 4 ? node.groups : defaultGroups();
+
+      // Devices seen in uplinks since the last restart
+      $.getJSON('cth01-meter/devices', function (list) {
+        const sel = $('#node-config-input-seen');
+        list.forEach((d) => {
+          $('<option>').val(d.devEui).text(`${d.deviceName || d.devEui} · ${d.devEui} · ${d.applicationName}`).data('dev', d).appendTo(sel);
+        });
+        sel.on('change', function () {
+          const d = sel.find(':selected').data('dev');
+          if (!d) return;
+          $('#node-config-input-devEui').val(d.devEui);
+          $('#node-config-input-applicationId').val(d.applicationId);
+          if (!$('#node-config-input-name').val()) $('#node-config-input-name').val(d.deviceName);
+          if (!$('#node-config-input-tenantName').val()) $('#node-config-input-tenantName').val(d.tenantName);
+        });
+      });
+
+      // CT groups table
+      const tbody = $('#cth01-groups tbody');
+      groups.forEach((g, i) => {
+        const tr = $('<tr>').attr('data-group', i).appendTo(tbody);
+        $('<td>').text(LETTERS[i]).appendTo(tr);
+        $('<td>').append(select([['none', 'none'], ['ct', 'CT'], ['rogowski', 'Rogowski']], g.sensor).addClass('g-sensor')).appendTo(tr);
+        $('<td>').append(select(RANGES, g.range).addClass('g-range')).appendTo(tr);
+        $('<td>').append(select([[0, 'single'], [1, 'three-phase']], g.type).addClass('g-type')).appendTo(tr);
+        for (let c = 0; c < 3; c++) {
+          const ch = (g.channels && g.channels[c]) || { leg: 'unused', direction: 0 };
+          const td = $('<td>').appendTo(tr);
+          select(LEGS, ch.leg).addClass('c-leg').attr('data-ch', c).appendTo(td);
+          select([[0, 'forward'], [1, 'reverse']], ch.direction).addClass('c-dir').attr('data-ch', c).css('margin-top', '2px').appendTo(td);
+        }
+      });
+      function rangeWarning() {
+        const any = $('#cth01-groups .g-range').toArray().some((s) => $(s).val() === '5');
+        $('#cth01-range5').toggle(any);
+      }
+      $('#cth01-groups').on('change', '.g-range', rangeWarning);
+      rangeWarning();
+
+      // Voltage inputs
+      (node.voltages || []).forEach((v, i) => $('#node-config-input-v' + (i + 1)).val(v.leg || 'unused'));
+
+      // Loads
+      $('#cth01-loads-list').css('min-height', '200px').editableList({
+        addItem: function (row, index, data) {
+          row.css({ display: 'flex', gap: '6px', alignItems: 'center' });
+          $('<input type="text" class="l-key" placeholder="key (device name)" style="flex:2">').val(data.key || '').appendTo(row);
+          $('<input type="text" class="l-label" placeholder="label" style="flex:1.2">').val(data.label || '').appendTo(row);
+          select(['main', 'sub', 'circuit'], data.role || 'circuit').addClass('l-role').css({ flex: '0.8', width: 'auto' }).appendTo(row);
+          $('<input type="text" class="l-ch" placeholder="A1, A2" style="flex:1.2">').val((data.channels || []).join(', ')).appendTo(row);
+        },
+        removable: true,
+        sortable: true
+      });
+      (node.loads || []).forEach((l) => $('#cth01-loads-list').editableList('addItem', l));
+
+      // Virtual loads
+      $('#cth01-vloads-list').css('min-height', '80px').editableList({
+        addItem: function (row, index, data) {
+          row.css({ display: 'flex', gap: '6px', alignItems: 'center' });
+          $('<input type="text" class="v-key" placeholder="key (device name)" style="flex:2">').val(data.key || '').appendTo(row);
+          $('<input type="text" class="v-label" placeholder="label" style="flex:1.2">').val(data.label || '').appendTo(row);
+          const members = Array.isArray(data.members)
+            ? data.members.map((m) => (m.sign < 0 ? '- ' : '+ ') + m.load).join(' ')
+            : data.members || '';
+          $('<input type="text" class="v-members" placeholder="+ main - sub1 - sub2" style="flex:2">').val(members).appendTo(row);
+        },
+        removable: true,
+        sortable: true
+      });
+      (node.virtualLoads || []).forEach((l) => $('#cth01-vloads-list').editableList('addItem', l));
+    },
+    oneditsave: function () {
+      const node = this;
+      node.groups = $('#cth01-groups tbody tr').toArray().map((tr) => {
+        tr = $(tr);
+        return {
+          sensor: tr.find('.g-sensor').val(),
+          range: Number(tr.find('.g-range').val()),
+          type: Number(tr.find('.g-type').val()),
+          channels: [0, 1, 2].map((c) => ({
+            leg: tr.find('.c-leg[data-ch=' + c + ']').val(),
+            direction: Number(tr.find('.c-dir[data-ch=' + c + ']').val())
+          }))
+        };
+      });
+      node.voltages = [1, 2, 3].map((i) => ({ leg: $('#node-config-input-v' + i).val() }));
+      node.loads = [];
+      $('#cth01-loads-list').editableList('items').each(function () {
+        const row = $(this);
+        const key = row.find('.l-key').val().trim();
+        if (!key) return;
+        node.loads.push({
+          key,
+          label: row.find('.l-label').val().trim() || key,
+          role: row.find('.l-role').val(),
+          channels: row.find('.l-ch').val().split(/[\s,;]+/).map((s) => s.trim().toUpperCase()).filter((s) => /^[A-D][1-3]$/.test(s))
+        });
+      });
+      node.virtualLoads = [];
+      $('#cth01-vloads-list').editableList('items').each(function () {
+        const row = $(this);
+        const key = row.find('.v-key').val().trim();
+        if (!key) return;
+        const members = [];
+        const re = /([+-])?\s*([A-Za-z0-9_][A-Za-z0-9_.:-]*)/g;
+        let m;
+        const text = row.find('.v-members').val();
+        while ((m = re.exec(text)) !== null) members.push({ load: m[2], sign: m[1] === '-' ? -1 : 1 });
+        node.virtualLoads.push({ key, label: row.find('.v-label').val().trim() || key, role: 'zone', members });
+      });
+    }
+  });
+})();
+</script>
+
+<script type="text/html" data-template-name="cth01-meter">
+  <style>
+    #cth01-groups { width: 100%; border-collapse: collapse; font-size: 12px; }
+    #cth01-groups th { text-align: left; font-weight: normal; color: var(--red-ui-secondary-text-color, #888); padding: 2px 3px; }
+    #cth01-groups td { padding: 2px 3px; vertical-align: top; }
+    #cth01-groups select { font-size: 12px; height: 26px; padding: 0 2px; }
+    .cth01-section { margin-top: 16px; padding-top: 8px; border-top: 1px solid var(--red-ui-secondary-border-color, #ddd); font-weight: bold; }
+  </style>
+  <div class="form-row">
+    <label for="node-config-input-name"><i class="fa fa-tag"></i> Name</label>
+    <input type="text" id="node-config-input-name" placeholder="Farm Meters">
+  </div>
+  <div class="form-row">
+    <label for="node-config-input-seen"><i class="fa fa-search"></i> Seen</label>
+    <select id="node-config-input-seen" style="width:70%"><option value="">pick a CTH01 seen in uplinks…</option></select>
+  </div>
+  <div class="form-row">
+    <label for="node-config-input-devEui">DevEUI</label>
+    <input type="text" id="node-config-input-devEui" placeholder="24e124…">
+  </div>
+  <div class="form-row">
+    <label for="node-config-input-applicationId">Application ID</label>
+    <input type="text" id="node-config-input-applicationId" placeholder="ChirpStack application UUID">
+  </div>
+  <div class="form-row">
+    <label for="node-config-input-service">Service</label>
+    <select id="node-config-input-service">
+      <option value="split-phase">120/240 split-phase</option>
+      <option value="wye">Three-phase wye</option>
+      <option value="delta">Three-phase delta</option>
+      <option value="single">Single-phase</option>
+    </select>
+  </div>
+
+  <div class="cth01-section">CT groups</div>
+  <table id="cth01-groups">
+    <thead><tr><th>Grp</th><th>Sensor</th><th>Range</th><th>Type</th><th>Ch 1</th><th>Ch 2</th><th>Ch 3</th></tr></thead>
+    <tbody></tbody>
+  </table>
+  <div id="cth01-range5" class="form-tips" style="display:none; margin-top:6px">
+    <i class="fa fa-warning"></i> Range 5 (4000 A Rogowski): some firmware (seen on v1.1) ignores it over LoRaWAN.
+    Set it with Milesight ToolBox over Bluetooth, then use Read settings to confirm.
+  </div>
+
+  <div class="cth01-section">Voltage inputs</div>
+  <div class="form-row">
+    <label>V1 / V2 / V3</label>
+    <select id="node-config-input-v1" style="width:22%"><option>unused</option><option>L1</option><option>L2</option><option>L3</option></select>
+    <select id="node-config-input-v2" style="width:22%"><option>unused</option><option>L1</option><option>L2</option><option>L3</option></select>
+    <select id="node-config-input-v3" style="width:22%"><option>unused</option><option>L1</option><option>L2</option><option>L3</option></select>
+  </div>
+
+  <div class="cth01-section">Loads</div>
+  <div class="form-tips" style="margin-bottom:6px">Key becomes the device name of the released meter, so keep it stable. Channels like <code>A1, A2</code>; each channel's leg comes from the CT groups table.</div>
+  <ol id="cth01-loads-list"></ol>
+
+  <div class="cth01-section">Virtual loads</div>
+  <div class="form-tips" style="margin-bottom:6px">Signed sum of other loads, leg by leg, e.g. <code>+ farm_main - farm_sub1 - farm_sub2</code>.</div>
+  <ol id="cth01-vloads-list"></ol>
+
+  <div class="cth01-section">Output</div>
+  <div class="form-row">
+    <label for="node-config-input-applicationName">Application</label>
+    <input type="text" id="node-config-input-applicationName" placeholder="energy_meters">
+  </div>
+  <div class="form-row">
+    <label for="node-config-input-tenantName">Tenant</label>
+    <input type="text" id="node-config-input-tenantName" placeholder="from uplink when blank">
+  </div>
+  <div class="form-row">
+    <label for="node-config-input-location">Location tag</label>
+    <input type="text" id="node-config-input-location" placeholder="optional">
+  </div>
+</script>
+
+<script type="text/html" data-help-name="cth01-meter">
+  <p>Describes one Milesight CTH01: its CT groups, which leg each channel measures, and the loads to release.</p>
+  <h3>Details</h3>
+  <p>The <b>Seen</b> list shows CTH01 devices that reached a <code>cth01-loads</code> node since Node-RED started;
+  picking one fills in the DevEUI and ChirpStack application ID.</p>
+  <p><b>CT groups</b> hold the settings written by <code>cth01-write-settings</code>: sensor, range code
+  (0 none, 1 100 A, 2 300 A, 3 500 A, 4 1000 A, 5 4000 A), type and per-channel direction.
+  A channel's <b>leg</b> (L1/L2/L3) decides where its values land in the released message
+  (<code>_a</code>, <code>_b</code>, <code>_c</code>). Channels left <i>unused</i> are written with range 0.</p>
+  <p>A <b>load</b> is one or more channels released as a standalone meter whose device name is the load key.
+  A <b>virtual load</b> is a signed sum of other loads, such as a main minus its subs.</p>
+</script>

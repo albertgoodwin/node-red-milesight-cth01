@@ -1,0 +1,108 @@
+{
+  "time": "2026-12-11T21:42:04.734+00:00",
+  "deviceInfo": {
+    "tenantName": "Example Tenant",
+    "applicationId": "00000000-0000-4000-8000-000000000001",
+    "applicationName": "Energy Meters",
+    "deviceProfileName": "Milesight CTH01",
+    "deviceName": "Example CTH01",
+    "devEui": "24e1240000000001",
+    "tags": {}
+  },
+  "fCnt": 2,
+  "fPort": 85,
+  "object": {
+    "event": [
+      {
+        "no_data": {},
+        "type": 3
+      }
+    ],
+    "forward_active_energy2": {
+      "mask1": 1,
+      "mask2": 1,
+      "group2": {
+        "chan2": 0.012,
+        "chan3": 0.012,
+        "chan1": 0.012
+      },
+      "group1": {
+        "chan3": 0.012,
+        "chan2": 0.622,
+        "chan1": 0.794
+      }
+    },
+    "forward_active_energy1": {
+      "group1": {
+        "chan1": 0,
+        "chan2": 0.112,
+        "chan3": 0
+      },
+      "group2": {
+        "chan3": 0.012,
+        "chan1": 1.42,
+        "chan2": 1.89
+      },
+      "mask1": 1,
+      "mask2": 1
+    },
+    "active_power2": {
+      "mask2": 1,
+      "mask1": 1,
+      "group2": {
+        "chan1": 0,
+        "chan3": 0,
+        "chan2": 0
+      },
+      "group1": {
+        "chan3": 0,
+        "chan1": 0.332,
+        "chan2": 0.238
+      }
+    },
+    "power_factor": {
+      "mask2": 1,
+      "group4": {
+        "chan3": 0,
+        "chan1": 0,
+        "chan2": 0
+      },
+      "group1": {
+        "chan1": 1,
+        "chan3": 0,
+        "chan2": 0.97
+      },
+      "mask1": 1,
+      "mask4": 1,
+      "mask3": 1,
+      "group2": {
+        "chan1": 0.99,
+        "chan3": 0,
+        "chan2": 0.95
+      },
+      "group3": {
+        "chan3": 0,
+        "chan2": 1,
+        "chan1": 0.97
+      }
+    },
+    "temperature_alarm": {
+      "no_data": {},
+      "type": 3
+    },
+    "active_power1": {
+      "group2": {
+        "chan1": 0.545,
+        "chan3": 0,
+        "chan2": 0.732
+      },
+      "mask1": 1,
+      "group1": {
+        "chan2": 1.094,
+        "chan1": 2.655,
+        "chan3": 0
+      },
+      "mask2": 1
+    }
+  }
+}

@@ -1,0 +1,87 @@
+<script type="text/javascript">
+  RED.nodes.registerType('cth01-loads', {
+    category: 'Milesight CTH01',
+    color: '#9FE1CB',
+    defaults: {
+      name: { value: '' },
+      meter: { value: '', type: 'cth01-meter', required: true },
+      window: { value: 60, required: true, validate: RED.validators.number() },
+      req_kw: { value: true },
+      req_kwh_fwd: { value: true },
+      req_a: { value: false },
+      req_v: { value: false },
+      req_pf: { value: false },
+      history: { value: 'separate' }
+    },
+    inputs: 1,
+    outputs: 3,
+    outputLabels: ['loads', 'settings readback', 'incomplete'],
+    icon: 'font-awesome/fa-bolt',
+    paletteLabel: 'cth01 loads',
+    label: function () {
+      const m = RED.nodes.node(this.meter);
+      return this.name || ('cth01 loads' + (m ? ' · ' + (m.name || m.devEui) : ''));
+    }
+  });
+</script>
+
+<script type="text/html" data-template-name="cth01-loads">
+  <div class="form-row">
+    <label for="node-input-name"><i class="fa fa-tag"></i> Name</label>
+    <input type="text" id="node-input-name">
+  </div>
+  <div class="form-row">
+    <label for="node-input-meter"><i class="fa fa-tachometer"></i> Meter</label>
+    <input type="text" id="node-input-meter">
+  </div>
+  <div class="form-row">
+    <label for="node-input-window"><i class="fa fa-clock-o"></i> Window</label>
+    <input type="number" id="node-input-window" style="width:80px" min="1"> seconds
+  </div>
+  <div class="form-row">
+    <label>Required</label>
+    <span style="display:inline-block; width:70%">
+      <label style="width:auto"><input type="checkbox" id="node-input-req_kw" style="width:auto"> active power</label>&nbsp;
+      <label style="width:auto"><input type="checkbox" id="node-input-req_kwh_fwd" style="width:auto"> forward energy</label>&nbsp;
+      <label style="width:auto"><input type="checkbox" id="node-input-req_a" style="width:auto"> current</label>&nbsp;
+      <label style="width:auto"><input type="checkbox" id="node-input-req_pf" style="width:auto"> power factor</label>
+    </span>
+  </div>
+  <div class="form-row">
+    <label for="node-input-history">Stored records</label>
+    <select id="node-input-history">
+      <option value="separate">release separately, with their own timestamps</option>
+      <option value="drop">drop</option>
+    </select>
+  </div>
+</script>
+
+<script type="text/html" data-help-name="cth01-loads">
+  <p>Buffers decoded CTH01 uplinks and releases each configured load as a standalone single-meter message.</p>
+  <h3>Input</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">object</span></dt>
+    <dd>A ChirpStack v4 uplink event (<code>application/+/device/+/event/up</code>) decoded with Milesight's CTH01 codec.
+    Uplinks from other devices are ignored.</dd>
+  </dl>
+  <h3>Outputs</h3>
+  <ol class="node-ports">
+    <li>Loads
+      <dl class="message-properties">
+        <dt>payload <span class="property-type">object</span></dt>
+        <dd>ChirpStack-shaped event: <code>deviceInfo.deviceName</code> is the load key, <code>object</code> holds flat meter keys
+        such as <code>act_power_a</code>, <code>act_energy_total</code>, <code>pf_b</code>.</dd>
+        <dt>tenant_name, application_name, device_name, direction, source, topic <span class="property-type">string</span></dt>
+        <dd>Routing values for a downstream database insert.</dd>
+      </dl>
+    </li>
+    <li>Settings readback: CT settings reported by the meter, compared with the meter config.</li>
+    <li>Incomplete: loads that never completed within the window.</li>
+  </ol>
+  <h3>Details</h3>
+  <p>The CTH01 splits a reading over several uplinks when it reports many items. A load is released once every
+  required quantity for each of its channels has arrived within the window. Virtual loads are released once all
+  their members have been released. Stored records (sent after a coverage gap) carry their own timestamps and are
+  released separately.</p>
+  <p>Energy values are the meter's running totals, passed on as reported.</p>
+</script>
