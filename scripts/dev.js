@@ -77,10 +77,28 @@ function restart(why) {
   child.kill();
 }
 
+// Windows reports a "change" when a file is only read (npm pack and npm publish do that), so restart
+// only when a file's content really changed.
+const seen = new Map();
+function contentChanged(full) {
+  let text;
+  try {
+    text = fs.readFileSync(full, 'utf8');
+  } catch (e) {
+    text = null; // deleted
+  }
+  const changed = seen.has(full) && seen.get(full) !== text;
+  seen.set(full, text);
+  return changed;
+}
+
 let pending = null;
 function watch(dir) {
-  fs.watch(path.join(root, dir), { recursive: true }, (event, file) => {
+  const base = path.join(root, dir);
+  for (const f of fs.readdirSync(base, { recursive: true })) contentChanged(path.join(base, String(f)));
+  fs.watch(base, { recursive: true }, (event, file) => {
     if (!file || !/\.(js|html|json)$/.test(file)) return;
+    if (!contentChanged(path.join(base, file))) return;
     clearTimeout(pending);
     pending = setTimeout(() => restart(`${dir}/${file} changed`), 300);
   });
