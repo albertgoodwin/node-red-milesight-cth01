@@ -1,7 +1,7 @@
 'use strict';
 
 const engine = require('../lib/engine');
-const { buildMessage, compareCtReadback } = require('../lib/messages');
+const { buildMessage, compareCtReadback, compareWiring } = require('../lib/messages');
 const discovery = require('../lib/discovery');
 
 const QUANTITIES = ['kw', 'kwh_fwd', 'a', 'v', 'pf'];
@@ -65,9 +65,16 @@ module.exports = function (RED) {
         if (Object.keys(result.readback).length) {
           out2 = {
             topic: 'cth01/readback',
-            payload: { meter: meter.name, devEui: meter.devEui, readback: result.readback, ct: compareCtReadback(meter, result.readback) }
+            payload: {
+              meter: meter.name,
+              devEui: meter.devEui,
+              readback: result.readback,
+              ct: compareCtReadback(meter, result.readback),
+              wiring: compareWiring(meter, result.readback)
+            }
           };
           const mismatches = out2.payload.ct.filter((g) => !g.match).map((g) => g.group);
+          if (out2.payload.wiring && !out2.payload.wiring.match) mismatches.push('wiring');
           node.status(mismatches.length
             ? { fill: 'red', shape: 'dot', text: `CT settings differ: ${mismatches.join(', ')}` }
             : { fill: 'green', shape: 'dot', text: 'settings readback received' });

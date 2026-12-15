@@ -1,6 +1,7 @@
 'use strict';
 
-const { encodeCtGroup, encodeRead, groupNumber, toDownlink, toHex } = require('../lib/encode');
+const { encodeCtGroup, encodeWiring, encodeRead, expectedRanges, groupNumber, toDownlink, toHex } = require('../lib/encode');
+const discovery = require('../lib/discovery');
 const { GROUP_LETTERS } = require('../lib/model');
 
 module.exports = function (RED) {
@@ -12,6 +13,7 @@ module.exports = function (RED) {
     const confirmed = config.confirmed === true;
     const followSeconds = config.follow === false ? 0 : Math.max(0, Number(config.followDelay) || 10);
     const configured = GROUP_LETTERS.filter((l) => config['group' + l] === true);
+    const writeWiring = config.wiring === true;
     const timers = new Set();
 
     if (!meterNode) {
@@ -22,18 +24,27 @@ module.exports = function (RED) {
     node.on('input', (msg, send, done) => {
       send = send || function () { node.send.apply(node, arguments); };
       const meter = meterNode.meter;
+      const seen = discovery.get(meter.devEui);
+      const link = { fPort, confirmed, applicationId: seen && seen.applicationId };
       try {
-        const letters = Array.isArray(msg.groups) && msg.groups.length ? msg.groups.map(String) : configured;
-        if (!letters.length) throw new Error('no CT groups selected');
+        const letters = Array.isArray(msg.groups) ? msg.groups.map(String) : configured;
+        const wiring = typeof msg.wiring === 'boolean' ? msg.wiring : writeWiring;
+        if (!letters.length && !wiring) throw new Error('nothing selected to write');
         const out = [];
         const warnings = [];
+        if (wiring) {
+          const bytes = encodeWiring(meter.service);
+          const dl = toDownlink(meter, bytes, link);
+          dl.cth01 = { action: 'write-wiring', group: 'wiring', hex: toHex(bytes) };
+          out.push(dl);
+        }
         for (const letter of letters) {
           const n = groupNumber(letter);
           if (!(n >= 1 && n <= 4)) throw new Error('unknown group: ' + letter);
           const group = meter.groups[n - 1];
-          if (group.range === 5) warnings.push(GROUP_LETTERS[n - 1]);
+          if (expectedRanges(group).includes(5)) warnings.push(GROUP_LETTERS[n - 1]);
           const bytes = encodeCtGroup(n, group);
-          const dl = toDownlink(meter, bytes, { fPort, confirmed });
+          const dl = toDownlink(meter, bytes, link);
           dl.cth01 = { action: 'write-ct', group: GROUP_LETTERS[n - 1], hex: toHex(bytes) };
           out.push(dl);
         }
@@ -46,9 +57,10 @@ module.exports = function (RED) {
         if (followSeconds > 0) {
           const t = setTimeout(() => {
             timers.delete(t);
-            const bytes = encodeRead(['ct']);
-            const dl = toDownlink(meter, bytes, { fPort, confirmed });
-            dl.cth01 = { action: 'read', items: ['ct'], hex: toHex(bytes) };
+            const items = wiring ? ['wiring', 'ct'] : ['ct'];
+            const bytes = encodeRead(items);
+            const dl = toDownlink(meter, bytes, link);
+            dl.cth01 = { action: 'read', items, hex: toHex(bytes) };
             send(dl);
           }, followSeconds * 1000);
           timers.add(t);

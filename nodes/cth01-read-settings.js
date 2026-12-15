@@ -1,6 +1,7 @@
 'use strict';
 
 const { encodeRead, toDownlink, toHex, READ_COMMANDS } = require('../lib/encode');
+const discovery = require('../lib/discovery');
 
 module.exports = function (RED) {
   function Cth01ReadSettingsNode(config) {
@@ -22,7 +23,8 @@ module.exports = function (RED) {
         const items = Array.isArray(msg.items) && msg.items.length ? msg.items : configured;
         if (!items.length) throw new Error('nothing selected to read');
         const bytes = encodeRead(items);
-        const dl = toDownlink(meterNode.meter, bytes, { fPort, confirmed });
+        const seen = discovery.get(meterNode.meter.devEui);
+        const dl = toDownlink(meterNode.meter, bytes, { fPort, confirmed, applicationId: seen && seen.applicationId });
         dl.cth01 = { action: 'read', items, hex: toHex(bytes) };
         send(dl);
         node.status({ fill: 'green', shape: 'dot', text: `sent ${items.join(', ')} · ${new Date().toLocaleTimeString()}` });

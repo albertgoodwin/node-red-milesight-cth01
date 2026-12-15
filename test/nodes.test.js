@@ -12,24 +12,17 @@ const uplink = require('./fixtures/uplink-split-phase.json');
 
 helper.init(require.resolve('node-red'));
 
-const ch = (leg) => ({ leg, direction: 0 });
+const split = (sensor, range, key) => ({ sensor, layout: 'split', channels: [{ range, direction: 0, key }, { range, direction: 0 }, { range: 0, direction: 0 }] });
 const meterConfig = {
   id: 'm1',
   type: 'cth01-meter',
   name: 'Example CTH01',
   devEui: '24E1240000000001',
-  applicationId: '00000000-0000-4000-8000-000000000001',
   groups: [
-    { sensor: 'rogowski', range: 5, type: 0, channels: [ch('L1'), ch('L2'), ch('unused')] },
-    { sensor: 'ct', range: 2, type: 0, channels: [ch('L1'), ch('L2'), ch('unused')] },
-    { sensor: 'ct', range: 2, type: 0, channels: [ch('L1'), ch('L2'), ch('unused')] },
-    { sensor: 'ct', range: 1, type: 0, channels: [ch('L1'), ch('L2'), ch('unused')] }
-  ],
-  voltages: [{ leg: 'L1' }, { leg: 'L2' }, { leg: 'unused' }],
-  loads: [
-    { key: 'site_main', label: 'Main', role: 'main', channels: ['A1', 'A2'] },
-    { key: 'site_sub1', label: 'Sub 1', role: 'sub', channels: ['B1', 'B2'] },
-    { key: 'site_sub2', label: 'Sub 2', role: 'sub', channels: ['C1', 'C2'] }
+    split('rogowski', 5, 'site_main'),
+    split('ct', 2, 'site_sub1'),
+    split('ct', 2, 'site_sub2'),
+    split('ct', 1, '')
   ],
   virtualLoads: [{ key: 'site_zone3', label: 'Zone 3', members: [{ load: 'site_main', sign: 1 }, { load: 'site_sub1', sign: -1 }, { load: 'site_sub2', sign: -1 }] }],
   applicationName: 'energy_meters'
@@ -75,14 +68,31 @@ test('cth01-loads ignores other devices', async () => {
   assert.equal(count, 0);
 });
 
-test('cth01-write-settings sends one downlink per group', async () => {
-  await load([meterNode, writeNode], [
+test('downlink nodes take the application ID from the latest uplink', async () => {
+  await load([meterNode, loadsNode, readNode], [
     meterConfig,
+    { id: 'n1', type: 'cth01-loads', meter: 'm1', window: 60, wires: [[], [], []] },
+    { id: 'r1', type: 'cth01-read-settings', meter: 'm1', read_ct: true, fPort: 85, wires: [['out']] },
+    { id: 'out', type: 'helper' }
+  ]);
+  helper.getNode('n1').receive({ payload: uplink });
+  const msg = await new Promise((resolve) => {
+    helper.getNode('out').on('input', resolve);
+    helper.getNode('r1').receive({});
+  });
+  assert.equal(msg.topic, 'application/00000000-0000-4000-8000-000000000001/device/24e1240000000001/command/down');
+});
+
+test('cth01-write-settings sends one downlink per group', async () => {
+  await load([meterNode, loadsNode, writeNode], [
+    meterConfig,
+    { id: 'n1', type: 'cth01-loads', meter: 'm1', window: 60, wires: [[], [], []] },
     { id: 'w1', type: 'cth01-write-settings', meter: 'm1', groupA: false, groupB: true, groupC: true, groupD: false, fPort: 85, follow: false, wires: [['out']] },
     { id: 'out', type: 'helper' }
   ]);
   const received = [];
   const done = new Promise((resolve) => helper.getNode('out').on('input', (msg) => { received.push(msg); if (received.length === 2) resolve(); }));
+  helper.getNode('n1').receive({ payload: uplink });
   helper.getNode('w1').receive({});
   await done;
 
@@ -94,7 +104,7 @@ test('cth01-write-settings sends one downlink per group', async () => {
 
 test('cth01-read-settings sends the selected read commands', async () => {
   await load([meterNode, readNode], [
-    meterConfig,
+    Object.assign({}, meterConfig, { applicationId: '00000000-0000-4000-8000-000000000001' }),
     { id: 'r1', type: 'cth01-read-settings', meter: 'm1', read_ct: true, read_version: true, fPort: 85, wires: [['out']] },
     { id: 'out', type: 'helper' }
   ]);

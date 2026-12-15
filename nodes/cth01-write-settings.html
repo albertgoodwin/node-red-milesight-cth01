@@ -9,6 +9,7 @@
       groupB: { value: true },
       groupC: { value: true },
       groupD: { value: true },
+      wiring: { value: false },
       fPort: { value: 85, validate: RED.validators.number() },
       confirmed: { value: false },
       follow: { value: true },
@@ -42,6 +43,11 @@
     <label style="width:auto"><input type="checkbox" id="node-input-groupD" style="width:auto"> D</label>
   </div>
   <div class="form-row">
+    <label>Wiring</label>
+    <label style="width:auto"><input type="checkbox" id="node-input-wiring" style="width:auto"> write the service's wiring mode
+      (4-wire, or 3-wire for delta)</label>
+  </div>
+  <div class="form-row">
     <label for="node-input-fPort">fPort</label>
     <input type="number" id="node-input-fPort" style="width:80px">
     <label style="width:auto; margin-left:12px"><input type="checkbox" id="node-input-confirmed" style="width:auto"> confirmed</label>
@@ -59,14 +65,20 @@
 </script>
 
 <script type="text/html" data-help-name="cth01-write-settings">
-  <p>Writes the CT group settings from the meter config to the CTH01 by ChirpStack v4 MQTT downlink.</p>
+  <p>Writes the CT group settings, and optionally the wiring mode, from the meter config to the CTH01 by ChirpStack v4 MQTT downlink.</p>
+  <p>Each group is written with its channel ranges and directions, and with the meter's single-phase or three-phase
+  mode: three-phase for three-phase groups and split-phase groups reported as group totals.</p>
+  <p>The wiring mode comes from the meter's service: three-wire for delta, four-wire for the others. Milesight's
+  documents disagree on what this setting is called, so read the settings back after writing it.</p>
   <h3>Input</h3>
   <dl class="message-properties">
     <dt class="optional">groups <span class="property-type">array</span></dt>
     <dd>Letters of the groups to write, e.g. <code>["A","C"]</code>. Overrides the checkboxes.</dd>
+    <dt class="optional">wiring <span class="property-type">boolean</span></dt>
+    <dd>Whether to write the wiring mode (command <code>0x66</code>). Overrides the checkbox.</dd>
   </dl>
   <h3>Output</h3>
-  <p>One message per group, ready for an <code>mqtt out</code> node:</p>
+  <p>One message per group (and one for the wiring mode, when selected), ready for an <code>mqtt out</code> node:</p>
   <dl class="message-properties">
     <dt>topic <span class="property-type">string</span></dt>
     <dd><code>application/{applicationId}/device/{devEui}/command/down</code></dd>

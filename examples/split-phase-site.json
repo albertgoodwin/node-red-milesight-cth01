@@ -22,151 +22,128 @@
     "type": "cth01-meter",
     "name": "Example CTH01",
     "devEui": "24e1240000000001",
-    "applicationId": "00000000-0000-4000-8000-000000000001",
-    "service": "split-phase",
+    "applicationId": "",
     "groups": [
       {
         "sensor": "rogowski",
-        "range": 5,
+        "layout": "split",
         "type": 0,
         "channels": [
           {
-            "leg": "L1",
-            "direction": 0
+            "range": 5,
+            "direction": 0,
+            "key": "main",
+            "label": "Main"
           },
           {
-            "leg": "L2",
-            "direction": 0
+            "range": 5,
+            "direction": 0,
+            "key": "",
+            "label": ""
           },
           {
-            "leg": "unused",
-            "direction": 0
+            "range": 0,
+            "direction": 0,
+            "key": "",
+            "label": ""
           }
-        ]
+        ],
+        "report": "channels"
       },
       {
         "sensor": "ct",
-        "range": 2,
+        "layout": "split",
         "type": 0,
         "channels": [
           {
-            "leg": "L1",
-            "direction": 0
+            "range": 2,
+            "direction": 0,
+            "key": "sub_1",
+            "label": "Sub 1"
           },
           {
-            "leg": "L2",
-            "direction": 0
+            "range": 2,
+            "direction": 0,
+            "key": "",
+            "label": ""
           },
           {
-            "leg": "unused",
-            "direction": 0
+            "range": 0,
+            "direction": 0,
+            "key": "",
+            "label": ""
           }
-        ]
+        ],
+        "report": "channels"
       },
       {
         "sensor": "ct",
-        "range": 2,
+        "layout": "split",
         "type": 0,
         "channels": [
           {
-            "leg": "L1",
-            "direction": 0
+            "range": 2,
+            "direction": 0,
+            "key": "sub_2",
+            "label": "Sub 2"
           },
           {
-            "leg": "L2",
-            "direction": 0
+            "range": 2,
+            "direction": 0,
+            "key": "",
+            "label": ""
           },
           {
-            "leg": "unused",
-            "direction": 0
+            "range": 0,
+            "direction": 0,
+            "key": "",
+            "label": ""
           }
-        ]
+        ],
+        "report": "channels"
       },
       {
         "sensor": "ct",
-        "range": 1,
+        "layout": "split",
         "type": 0,
         "channels": [
           {
-            "leg": "L1",
-            "direction": 0
+            "range": 1,
+            "direction": 0,
+            "key": "load_d",
+            "label": "Load D"
           },
           {
-            "leg": "L2",
-            "direction": 0
+            "range": 1,
+            "direction": 0,
+            "key": "",
+            "label": ""
           },
           {
-            "leg": "unused",
-            "direction": 0
+            "range": 0,
+            "direction": 0,
+            "key": "",
+            "label": ""
           }
-        ]
-      }
-    ],
-    "voltages": [
-      {
-        "leg": "L1"
-      },
-      {
-        "leg": "L2"
-      },
-      {
-        "leg": "unused"
-      }
-    ],
-    "loads": [
-      {
-        "key": "site_main",
-        "label": "Main",
-        "role": "main",
-        "channels": [
-          "A1",
-          "A2"
-        ]
-      },
-      {
-        "key": "site_sub1",
-        "label": "Sub 1",
-        "role": "sub",
-        "channels": [
-          "B1",
-          "B2"
-        ]
-      },
-      {
-        "key": "site_sub2",
-        "label": "Sub 2",
-        "role": "sub",
-        "channels": [
-          "C1",
-          "C2"
-        ]
-      },
-      {
-        "key": "site_load_d",
-        "label": "Load D",
-        "role": "circuit",
-        "channels": [
-          "D1",
-          "D2"
-        ]
+        ],
+        "report": "channels"
       }
     ],
     "virtualLoads": [
       {
-        "key": "site_zone3",
+        "key": "zone_3",
         "label": "Zone 3",
-        "role": "zone",
         "members": [
           {
-            "load": "site_main",
+            "load": "main",
             "sign": 1
           },
           {
-            "load": "site_sub1",
+            "load": "sub_1",
             "sign": -1
           },
           {
-            "load": "site_sub2",
+            "load": "sub_2",
             "sign": -1
           }
         ]
@@ -174,7 +151,8 @@
     ],
     "applicationName": "energy_meters",
     "tenantName": "",
-    "location": ""
+    "location": "",
+    "service": "split-240"
   },
   {
     "id": "ex_in",
@@ -332,7 +310,8 @@
         "ex_out",
         "ex_dl_dbg"
       ]
-    ]
+    ],
+    "wiring": false
   },
   {
     "id": "ex_inj_r",
@@ -368,7 +347,8 @@
         "ex_out",
         "ex_dl_dbg"
       ]
-    ]
+    ],
+    "read_wiring": true
   },
   {
     "id": "ex_out",

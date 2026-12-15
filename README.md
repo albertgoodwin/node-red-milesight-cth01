@@ -47,29 +47,55 @@ Import the example from **Menu → Import → Examples → @cpautomation/node-re
 In the `cth01-meter` config node:
 
 1. **Seen** lists CTH01 devices that reached a `cth01-loads` node since Node-RED started. Pick one to
-   fill in the DevEUI and ChirpStack application ID.
-2. **CT groups**: for each group, the sensor, range code and type. For each channel, the leg it
-   measures (`L1`, `L2`, `L3` or `unused`) and its direction.
+   fill in the DevEUI.
+2. **Service**: the site's electrical service.
 
-   | Range code | 0 | 1 | 2 | 3 | 4 | 5 |
-   |---|---|---|---|---|---|---|
-   | Sensor | none | 100 A | 300 A | 500 A | 1000 A | 4000 A Rogowski |
+   | Service | Wiring (0x66) | Line-to-line voltage | New groups start as |
+   |---|---|---|---|
+   | 120/240 V split-phase | 4-wire | V1 + V2 | split-phase |
+   | 120/208 V (two legs of a wye) | 4-wire | √(Va² + Vb² + Va·Vb) | split-phase |
+   | Three-phase wye (4-wire) | 4-wire | √(Va² + Vb² + Va·Vb) per pair | three-phase |
+   | Three-phase delta (3-wire) | 3-wire | not calculated | three-phase only |
+   | Single-phase (2-wire) | 4-wire | not calculated | single-phase × 3 |
 
-3. **Voltage inputs**: the leg each of V1–V3 is wired to.
-4. **Loads**: a key, a label, a role and the channels, e.g. `A1, A2`. The key becomes the device name of
-   the released meter, so keep it stable.
-5. **Virtual loads**: a signed sum of other loads, e.g. `+ site_main - site_sub1 - site_sub2`.
-   Virtual loads may reference other virtual loads.
+   Real power and energy don't depend on the service: with a neutral, a load's total is the sum of its
+   leg-to-neutral readings whether the legs are 120° or 180° apart. Only a delta (no neutral) needs the
+   meter's three-wire mode. Milesight's documents disagree on what command 0x66 is called (four-wire /
+   three-wire vs single-phase / three-phase), so read it back after writing it.
+3. **CT groups and loads**: for each group A–D, pick the sensor and the layout, then for each channel
+   its range and direction, and a key where the layout needs one.
+
+   | Layout | Loads | Meter setting |
+   |---|---|---|
+   | single-phase × 3 | each used channel is its own load, with its own key | single-phase |
+   | split-phase (1+2) | channels 1+2 are one load (L1 + L2); channel 3 can be a separate load | single-phase |
+   | split-phase (1+2), meter totals | the meter adds channels 1+2 itself; channel 3 must be unused | three-phase |
+   | three-phase (1+2+3) | channels 1–3 are one load | three-phase |
+
+   - Each channel's voltage reference is fixed by its position: channel 1 of every group uses L1 (V1),
+     channel 2 uses L2 (V2), channel 3 uses L3 (V3). A single-phase load on channel 3 only reads
+     correctly if V3 is wired.
+   - Range is set per channel, so CT sizes can be mixed in a group: 100, 300, 500 or 1000 A.
+     **Rogowski coils** (4000 A) must be used on every channel of their group, and the meter applies
+     4000 A to the whole group. Unused channels are written with range 0 and ignored.
+   - The key becomes the device name of the released meter, so keep it stable.
+   - **Meter totals** makes uplinks smaller (one value per group instead of three), so a reading is
+     less likely to be split over several uplinks. You lose per-leg power, energy and power factor;
+     per-leg current is still reported. Test it on your meter before relying on it.
+4. **Virtual loads**: a signed sum of keys, e.g. `+ main - sub_1 - sub_2`, or `+ feeder_1 + feeder_2`
+   for parallel conductors. Virtual loads may reference other virtual loads.
+5. **Application ID** (advanced) is only used for downlinks. When blank, the ChirpStack application ID
+   from the meter's latest uplink is used.
 
 ### Example: 120/240 V split-phase site
 
-| Group | Sensor | Channels | Load |
-|---|---|---|---|
-| A | 4000 A Rogowski | A1 = L1, A2 = L2 | `site_main` |
-| B | 300 A CT | B1 = L1, B2 = L2 | `site_sub1` |
-| C | 300 A CT | C1 = L1, C2 = L2 | `site_sub2` |
-| D | 100 A CT | D1 = L1, D2 = L2 | `site_load_d` (inside zone 3) |
-| | | | `site_zone3` = `+ site_main - site_sub1 - site_sub2` |
+| Group | Sensor | Layout | Channels | Key |
+|---|---|---|---|---|
+| A | 4000 A Rogowski | split-phase | A1 (L1) + A2 (L2) | `main` |
+| B | 300 A CTs | split-phase | B1 (L1) + B2 (L2) | `sub_1` |
+| C | 300 A CTs | split-phase | C1 (L1) + C2 (L2) | `sub_2` |
+| D | 100 A CTs | split-phase | D1 (L1) + D2 (L2) | `load_d` (inside zone 3) |
+| | | virtual | | `zone_3` = `+ main - sub_1 - sub_2` |
 
 ## Released messages
 
@@ -82,9 +108,9 @@ Each load comes out of output 1 as its own message, shaped like a ChirpStack upl
     "tenantName": "Example Tenant",
     "applicationName": "energy_meters",
     "deviceProfileName": "Milesight CTH01 load",
-    "deviceName": "site_main",
+    "deviceName": "main",
     "devEui": "24e1240000000001",
-    "tags": { "parent_meter": "Example CTH01", "load_label": "Main", "load_role": "main", "load_virtual": "false" }
+    "tags": { "parent_meter": "Example CTH01", "load_label": "Main", "load_virtual": "false" }
   },
   "object": {
     "act_power_a": 2.655, "act_power_b": 1.094, "act_power_total": 3.749,
@@ -94,7 +120,10 @@ Each load comes out of output 1 as its own message, shaped like a ChirpStack upl
 }
 ```
 
-Legs map to suffixes `L1 → _a`, `L2 → _b`, `L3 → _c`. Channels on the same leg are summed. Keys:
+Legs map to suffixes `L1 → _a`, `L2 → _b`, `L3 → _c`, and `_total` sums the legs. A three-phase group
+reports power, energy and power factor only as group values, so its load carries `*_total` (including
+`pf_total`) and per-leg current. When voltage reporting is on, `volts_ll_*` is calculated from the
+service. Keys:
 
 | Key | Meaning |
 |---|---|
@@ -103,12 +132,14 @@ Legs map to suffixes `L1 → _a`, `L2 → _b`, `L3 → _c`. Channels on the same
 | `kvar_*` | reactive power |
 | `current_*` | current |
 | `volts_ln_*` | voltage of the input on that leg |
+| `volts_ll_ab`, `_bc`, `_ca`, `_avg` | line-to-line voltage, calculated from the service |
 | `pf_*` | power factor (kW / kVA when both are reported, otherwise the channel's own value) |
 | `act_energy_*`, `act_ret_energy_*` | forward and reverse active energy (running totals) |
 | `kvarh_fwd_*`, `kvarh_rev_*`, `kvah_*` | reactive and apparent energy |
 | `thdi_*`, `thdv_*` | harmonic distortion (single-channel legs only) |
 
-Values are passed on as the decoder scales them. The message also carries `tenant_name`,
+Units: kW, kvar, kVA, kWh, kvarh, kVAh, A, V. The meter reports W and Wh; Milesight's decoder divides
+by 1000. The message also carries `tenant_name`,
 `application_name`, `device_name`, `topic`, `source` and `direction` as message properties, so a
 database insert can use them directly.
 
