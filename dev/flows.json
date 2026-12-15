@@ -4,7 +4,7 @@
     "type": "tab",
     "label": "CTH01 dev",
     "disabled": false,
-    "info": "Replays captured uplinks into cth01-loads. Downlinks go to debug only."
+    "info": "Replays captured uplinks into the cth01 processor. Downlinks go to debug only."
   },
   {
     "id": "dev_note",
@@ -164,7 +164,8 @@
     "x": 1080,
     "y": 140,
     "name": "",
-    "meter": "dev_meter",
+    "meters": "all",
+    "meterIds": [],
     "window": 60,
     "req_kw": true,
     "req_kwh_fwd": true,
@@ -241,34 +242,20 @@
     "z": "dev_tab",
     "x": 200,
     "y": 380,
-    "name": "read settings",
-    "props": [],
+    "name": "read all settings",
+    "props": [
+      {
+        "p": "action",
+        "v": "read",
+        "vt": "str"
+      }
+    ],
     "repeat": "",
     "once": false,
     "topic": "",
     "wires": [
       [
-        "dev_readset"
-      ]
-    ]
-  },
-  {
-    "id": "dev_readset",
-    "type": "cth01-read-settings",
-    "z": "dev_tab",
-    "x": 420,
-    "y": 380,
-    "name": "",
-    "meter": "dev_meter",
-    "read_ct": true,
-    "read_wiring": true,
-    "read_version": true,
-    "read_report": false,
-    "fPort": 85,
-    "confirmed": false,
-    "wires": [
-      [
-        "dev_dbg_dl"
+        "dev_settings"
       ]
     ]
   },
@@ -285,101 +272,145 @@
     "topic": "",
     "wires": [
       [
-        "dev_writeset"
+        "dev_settings"
       ]
     ]
   },
   {
-    "id": "dev_writeset",
-    "type": "cth01-write-settings",
+    "id": "dev_settings",
+    "type": "cth01-settings",
     "z": "dev_tab",
     "x": 420,
-    "y": 440,
+    "y": 410,
     "name": "",
     "meter": "dev_meter",
-    "ct": [
-      {
-        "write": true,
-        "sensor": "rogowski",
-        "mode": "single",
-        "channels": [
+    "action": "write",
+    "fPort": 85,
+    "confirmed": false,
+    "maxBytes": 8,
+    "gap": 10,
+    "retries": 3,
+    "retryDelay": 30,
+    "follow": true,
+    "followDelay": 10,
+    "settings": {
+      "ct": {
+        "include": true,
+        "groups": [
           {
-            "range": 5,
-            "direction": 0
+            "write": true,
+            "sensor": "rogowski",
+            "mode": "single",
+            "channels": [
+              {
+                "range": 5,
+                "direction": 0
+              },
+              {
+                "range": 5,
+                "direction": 0
+              },
+              {
+                "range": 0,
+                "direction": 0
+              }
+            ]
           },
           {
-            "range": 5,
-            "direction": 0
+            "write": true,
+            "sensor": "ct",
+            "mode": "single",
+            "channels": [
+              {
+                "range": 2,
+                "direction": 0
+              },
+              {
+                "range": 2,
+                "direction": 0
+              },
+              {
+                "range": 0,
+                "direction": 0
+              }
+            ]
           },
           {
-            "range": 0,
-            "direction": 0
-          }
-        ]
-      },
-      {
-        "write": true,
-        "sensor": "ct",
-        "mode": "single",
-        "channels": [
-          {
-            "range": 2,
-            "direction": 0
+            "write": true,
+            "sensor": "ct",
+            "mode": "single",
+            "channels": [
+              {
+                "range": 2,
+                "direction": 0
+              },
+              {
+                "range": 2,
+                "direction": 0
+              },
+              {
+                "range": 0,
+                "direction": 0
+              }
+            ]
           },
           {
-            "range": 2,
-            "direction": 0
-          },
-          {
-            "range": 0,
-            "direction": 0
-          }
-        ]
-      },
-      {
-        "write": true,
-        "sensor": "ct",
-        "mode": "single",
-        "channels": [
-          {
-            "range": 2,
-            "direction": 0
-          },
-          {
-            "range": 2,
-            "direction": 0
-          },
-          {
-            "range": 0,
-            "direction": 0
-          }
-        ]
-      },
-      {
-        "write": true,
-        "sensor": "ct",
-        "mode": "single",
-        "channels": [
-          {
-            "range": 1,
-            "direction": 0
-          },
-          {
-            "range": 1,
-            "direction": 0
-          },
-          {
-            "range": 0,
-            "direction": 0
+            "write": true,
+            "sensor": "ct",
+            "mode": "single",
+            "channels": [
+              {
+                "range": 1,
+                "direction": 0
+              },
+              {
+                "range": 1,
+                "direction": 0
+              },
+              {
+                "range": 0,
+                "direction": 0
+              }
+            ]
           }
         ]
       }
-    ],
-    "wiring": false,
+    },
+    "wires": [
+      [
+        "dev_dbg_dl"
+      ]
+    ]
+  },
+  {
+    "id": "dev_go_cmd",
+    "type": "inject",
+    "z": "dev_tab",
+    "x": 200,
+    "y": 500,
+    "name": "report now",
+    "props": [],
+    "repeat": "",
+    "once": false,
+    "topic": "",
+    "wires": [
+      [
+        "dev_command"
+      ]
+    ]
+  },
+  {
+    "id": "dev_command",
+    "type": "cth01-command",
+    "z": "dev_tab",
+    "x": 420,
+    "y": 500,
+    "name": "",
+    "meter": "dev_meter",
+    "command": "report",
+    "allowDestructive": false,
     "fPort": 85,
     "confirmed": false,
-    "follow": true,
-    "followDelay": 10,
     "wires": [
       [
         "dev_dbg_dl"
@@ -391,7 +422,7 @@
     "type": "debug",
     "z": "dev_tab",
     "x": 680,
-    "y": 410,
+    "y": 440,
     "name": "downlinks (not sent)",
     "active": true,
     "tosidebar": true,

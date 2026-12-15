@@ -182,7 +182,6 @@
     "type": "cth01-loads",
     "z": "ex_tab",
     "name": "",
-    "meter": "ex_meter",
     "window": 60,
     "req_kw": true,
     "req_kwh_fwd": true,
@@ -202,7 +201,9 @@
       [
         "ex_out_inc"
       ]
-    ]
+    ],
+    "meters": "all",
+    "meterIds": []
   },
   {
     "id": "ex_out_loads",
@@ -241,7 +242,7 @@
     "id": "ex_inj_w",
     "type": "inject",
     "z": "ex_tab",
-    "name": "write CT settings",
+    "name": "write settings",
     "props": [],
     "repeat": "",
     "once": false,
@@ -255,10 +256,9 @@
   },
   {
     "id": "ex_write",
-    "type": "cth01-write-settings",
+    "type": "cth01-settings",
     "z": "ex_tab",
     "name": "",
-    "meter": "ex_meter",
     "fPort": 85,
     "confirmed": false,
     "follow": true,
@@ -271,91 +271,101 @@
         "ex_dl_dbg"
       ]
     ],
-    "wiring": false,
-    "ct": [
-      {
-        "write": true,
-        "sensor": "rogowski",
-        "mode": "single",
-        "channels": [
+    "meter": "ex_meter",
+    "action": "write",
+    "maxBytes": 8,
+    "gap": 10,
+    "retries": 3,
+    "retryDelay": 30,
+    "settings": {
+      "ct": {
+        "include": true,
+        "groups": [
           {
-            "range": 5,
-            "direction": 0
+            "write": true,
+            "sensor": "rogowski",
+            "mode": "single",
+            "channels": [
+              {
+                "range": 5,
+                "direction": 0
+              },
+              {
+                "range": 5,
+                "direction": 0
+              },
+              {
+                "range": 0,
+                "direction": 0
+              }
+            ]
           },
           {
-            "range": 5,
-            "direction": 0
+            "write": true,
+            "sensor": "ct",
+            "mode": "single",
+            "channels": [
+              {
+                "range": 2,
+                "direction": 0
+              },
+              {
+                "range": 2,
+                "direction": 0
+              },
+              {
+                "range": 0,
+                "direction": 0
+              }
+            ]
           },
           {
-            "range": 0,
-            "direction": 0
-          }
-        ]
-      },
-      {
-        "write": true,
-        "sensor": "ct",
-        "mode": "single",
-        "channels": [
-          {
-            "range": 2,
-            "direction": 0
+            "write": true,
+            "sensor": "ct",
+            "mode": "single",
+            "channels": [
+              {
+                "range": 2,
+                "direction": 0
+              },
+              {
+                "range": 2,
+                "direction": 0
+              },
+              {
+                "range": 0,
+                "direction": 0
+              }
+            ]
           },
           {
-            "range": 2,
-            "direction": 0
-          },
-          {
-            "range": 0,
-            "direction": 0
-          }
-        ]
-      },
-      {
-        "write": true,
-        "sensor": "ct",
-        "mode": "single",
-        "channels": [
-          {
-            "range": 2,
-            "direction": 0
-          },
-          {
-            "range": 2,
-            "direction": 0
-          },
-          {
-            "range": 0,
-            "direction": 0
-          }
-        ]
-      },
-      {
-        "write": true,
-        "sensor": "ct",
-        "mode": "single",
-        "channels": [
-          {
-            "range": 1,
-            "direction": 0
-          },
-          {
-            "range": 1,
-            "direction": 0
-          },
-          {
-            "range": 0,
-            "direction": 0
+            "write": true,
+            "sensor": "ct",
+            "mode": "single",
+            "channels": [
+              {
+                "range": 1,
+                "direction": 0
+              },
+              {
+                "range": 1,
+                "direction": 0
+              },
+              {
+                "range": 0,
+                "direction": 0
+              }
+            ]
           }
         ]
       }
-    ]
+    }
   },
   {
     "id": "ex_inj_r",
     "type": "inject",
     "z": "ex_tab",
-    "name": "read settings",
+    "name": "report now",
     "props": [],
     "repeat": "",
     "once": false,
@@ -369,13 +379,10 @@
   },
   {
     "id": "ex_read",
-    "type": "cth01-read-settings",
+    "type": "cth01-command",
     "z": "ex_tab",
     "name": "",
     "meter": "ex_meter",
-    "read_ct": true,
-    "read_version": true,
-    "read_report": false,
     "fPort": 85,
     "confirmed": false,
     "x": 400,
@@ -386,7 +393,8 @@
         "ex_dl_dbg"
       ]
     ],
-    "read_wiring": true
+    "command": "report",
+    "allowDestructive": false
   },
   {
     "id": "ex_out",

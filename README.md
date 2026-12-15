@@ -3,16 +3,20 @@
 Node-RED nodes for the **Milesight CTH01** LoRaWAN multi-circuit power monitor on **ChirpStack v4**.
 
 The CTH01 measures up to 12 current channels in four groups (A–D) against three voltage inputs. These
-nodes let you describe which loads a meter measures, then turn each decoded uplink into **one standalone
+nodes let you describe which loads each meter measures, then turn each decoded uplink into **one standalone
 single-meter message per load**, so the loads can flow into the same storage,
-dashboards and alerts as any other energy meter.
+dashboards and alerts as any other energy meter. They can also change every meter setting and send commands
+by downlink.
 
-- `cth01-meter` (config): the loads: which channels make up each load, their keys, and virtual loads.
-- `cth01-loads`: buffers split uplinks, follows each group's mode, and releases each load once its
-  reading is complete.
-- `cth01-read-settings`: asks the meter to report its settings (discovery).
-- `cth01-write-settings` (optional): writes CT sizes, directions and modes to the meter by downlink,
-  if you manage them from Node-RED instead of Milesight ToolBox.
+1. `cth01-meter` (config): the loads of one meter: which channels make up each load, their keys, and
+   virtual loads. Add one per meter.
+2. `cth01 processor` (`cth01-loads`): one node handles every meter. It buffers split uplinks, follows
+   each group's mode, and releases each load once its reading is complete. It also passes on settings
+   snapshots and acknowledgements.
+3. `cth01 settings`: every CTH01 setting, in tabs. Writes the ticked sections, or reads everything.
+4. `cth01 command`: report now, reboot, rejoin, sync time, history retrieval, and clear history / energy.
+5. `cth01-write-settings` and `cth01-read-settings`: the 0.3 nodes. Still work, superseded by
+   `cth01 settings`.
 
 ## Install
 
@@ -29,30 +33,39 @@ Requires Node-RED 3.0 or later and Node.js 18 or later.
 - Decode uplinks in ChirpStack with **Milesight's official CTH01 codec** (device profile codec). This
   package reads the decoder's output; it does not decode bytes and does not include the codec.
 - Subscribe to ChirpStack's MQTT integration: `application/+/device/+/event/up`, as JSON.
-- To send settings, publish to `application/{applicationId}/device/{devEui}/command/down` on the same
+- To send settings or commands, publish to `application/{applicationId}/device/{devEui}/command/down` on the same
   broker. The MQTT user needs permission to publish there.
 
 ## Flow
 
 ```
-[mqtt in: application/+/device/+/event/up] → [switch: is CTH01?] → [cth01-loads] → your database insert
-                                                                         ├─ output 2: meter settings and modes
-                                                                         └─ output 3: incomplete
-[inject] → [cth01-write-settings] ─┐
-[inject] → [cth01-read-settings] ──┴→ [mqtt out]
+[mqtt in: application/+/device/+/event/up] → [cth01 processor] → your database insert
+                                                  ├─ output 2: meter settings, modes and acks
+                                                  └─ output 3: incomplete
+[cth01 settings] ─┐
+[cth01 command]  ─┴→ [mqtt out]
 ```
 
-Import the example from **Menu → Import → Examples → @cpautomation/node-red-milesight-cth01**.
+No switch is needed in front of the processor: it ignores uplinks from devices that are not one of its
+meters. Import the example from **Menu → Import → Examples → @cpautomation/node-red-milesight-cth01**.
+
+## The cth01 processor
+
+Under **Meters**, choose **All configured meters** (the default) or **Selected meters**. With one
+processor and many `cth01-meter` config nodes, each uplink is matched to its meter by DevEUI. Use
+**Selected meters** to split meters across processors, for example with different required quantities.
+
+Older flows used one processor per meter; the `meter` property they hold is still honoured.
 
 ## Describing a meter
 
 The meter config describes **loads**, not how the meter is set up. CT sizes, directions and each group's
 single-phase or three-phase mode live in the meter itself (set with ToolBox, or with
-`cth01-write-settings`). `cth01-loads` reads each group's mode from the uplinks and adapts.
+`cth01 settings`). The processor reads each group's mode from the uplinks and adapts.
 
 In the `cth01-meter` config node:
 
-1. **Seen** lists CTH01 devices that reached a `cth01-loads` node since Node-RED started. Pick one to
+1. **Seen** lists CTH01 devices that reached a `cth01 processor` since Node-RED started. Pick one to
    fill in the DevEUI.
 2. **Service**: the site's electrical service.
 
@@ -95,7 +108,7 @@ The meter reports each group in one of two modes, set per group in the meter:
 
 Split-phase and three-phase loads use the channel values when they are there and the group value
 otherwise, so they work in either mode. Single-channel loads need single-phase mode: if their group is in
-three-phase mode, `cth01-loads` shows it in its status and on output 2, and those loads are not released.
+three-phase mode, the processor shows it in its status and on output 2, and those loads are not released.
 In three-phase mode the group value includes channel 3, so a split-phase load's total does too.
 
 ### Example: 120/240 V split-phase site
@@ -156,7 +169,7 @@ database insert can use them directly.
 
 ## Buffering
 
-When many report items are switched on, the CTH01 spreads one reading over several uplinks. `cth01-loads`
+When many report items are switched on, the CTH01 spreads one reading over several uplinks. the processor
 keeps the latest value of each channel field and releases a load as soon as every **required** quantity
 (by default active power and forward energy) has arrived for all of its channels. Virtual loads follow
 once their members are released. Anything still missing when the **window** (default 60 s) runs out is
@@ -165,26 +178,94 @@ reported on output 3.
 Stored records, which the meter sends after a coverage gap, carry their own timestamps and are released
 separately, so they never mix with live values.
 
-## Reading and writing settings
+## Settings and commands
 
-`cth01-read-settings` asks the meter for its CT settings, wiring mode and firmware version (each is its
-own `0xEF` query; there is no single "read everything" command). The reply arrives on output 2 of
-`cth01-loads` as `cth01/settings`: each group's mode, sensor, and per channel the CT range and direction,
-plus `issues` such as a single-channel load in a three-phase group, or a channel in a load with no CT
-range set. Output 2 also sends `cth01/modes` whenever a group is first seen in, or changes, mode.
+### cth01 settings
 
-`cth01-write-settings` holds the CT settings to write: per group the sensor, the mode, and per channel
-the range and direction. **Copy from meter** fills them in from the last settings reply; **Modes from
-loads** picks three-phase mode for three-phase loads and single-phase mode for the rest. It sends one
-downlink per ticked group (commands `0x67`–`0x6a`, fPort 85) and, by default, a settings read 10 s later.
+Holds every CTH01 setting, one tab per area. Each tab has an **include this section when writing** tick;
+only ticked sections are sent. On input it encodes them and sends downlinks on fPort 85 (set the same
+way for every downlink node; fPort and confirmed are options on the node).
+
+| Tab | What | Commands |
+|---|---|---|
+| Interfaces | CT groups A–D (sensor, mode, range and direction per channel) and the wiring mode | `0x67`–`0x6a`, `0x66` |
+| Reporting | report interval and which items the meter reports | `0x61`, `0x6c` |
+| Storage | storage, retransmission, retransmission and retrieval intervals | `0xc5` (sub-commands 0–3) |
+| Time | timezone, daylight saving, monthly time sync | `0xc7`, `0xc6`, `0x6d` |
+| Calibration | temperature calibration | `0x6b` |
+| Alarms | temperature, current ×12, voltage ×3, THDi ×12, THDv ×3, unbalance, global alarm | `0x76`–`0x7c` |
+| Device | Bluetooth name | `0x64` |
+
+1. **Write.** The default action. A message with nothing ticked is an error. `msg.settings` can override
+   part of the configured settings (objects merge by key, arrays by element).
+2. **Read all.** Set `msg.action = 'read'`. Sends one `0xEF` query per setting, packed into downlinks. The
+   replies come back through the processor's output 2. The meter (firmware v1.1) does not answer `0xEE`,
+   and does not report its reporting interval, daylight saving, two of the four storage settings or the
+   Bluetooth name, so those tabs keep what is set in the node.
+   The meter drops some downlinks, so queries that get no answer are re-sent **retry delay** after the last downlink (default
+   30 s), up to **retries** times (default 3). The status shows how many were answered. This relies on a
+   `cth01 processor` receiving that meter's uplinks in the same Node-RED.
+3. **Copy from meter.** Fills the tabs from the last settings snapshot the processor received, so you start
+   from what the meter holds instead of defaults.
+4. **Packing and spacing.** Downlinks leave 10 s apart (**gap**), because the meter misses a downlink that
+   arrives while it is sending a reply. Commands are packed into as few downlinks as fit in **max bytes** (default 8, about two queries). On a real meter, bigger downlinks were answered less often, likely because the reply did not fit one uplink. A command is
+   never split.
+5. **Follow-up read.** After a write, the node sends a read-all after a delay (default 10 s) so the
+   readback shows what the meter accepted. It can be turned off.
+
+Each downlink carries `msg.cth01` with the action, the items it holds and the hex bytes.
+
+**Acknowledgements.** The meter answers writes with `0xEF` result codes. The processor sends them on
+output 2 with topic `cth01/ack`: `success`, or one of `error order`, `error password`, `error read params`,
+`error write params`, `error read`, `error write`, `error read apply`, `error write apply`. A failed ack shows
+red in the processor's status.
 
 - Range is set per channel, so CT sizes can be mixed in a group: 100, 300, 500 or 1000 A.
   **Rogowski coils** (4000 A) must be used on every channel of their group, and the meter applies
   4000 A to the whole group.
 - Firmware v1.1 has been seen to ignore range code 5 (4000 A Rogowski) over LoRaWAN while accepting
   other codes. If the readback still shows the old range, set that group with **Milesight ToolBox**
-  over Bluetooth.
-- Changing a group's range resets its energy totals on the meter.
+  over Bluetooth. The node warns when it sends range 5.
+- **Changing a group's CT range resets that group's energy totals on the meter.** Save a copy of the totals
+  first.
+
+### cth01 command
+
+Sends one command per message. Choose it on the node, or set `msg.command`; `msg.args` carries arguments.
+
+| Command | Does | Destructive |
+|---|---|---|
+| `report` | send a report now (`0xB9`) | no |
+| `reboot` | reboot the meter (`0xBE`) | no |
+| `rejoin` | rejoin the network (`0xB6`) | no |
+| `sync-time` | ask the network server for the time (`0xB8`) | no |
+| `history-point` | retrieve stored history near `time` (`0x5B`) | no |
+| `history-range` | retrieve stored history from `start` to `end` (`0x5C`) | no |
+| `stop-history` | stop a history retrieval (`0x5D`) | no |
+| `clear-history` | delete stored history (`0x5E`) | **yes** |
+| `clear-energy` | clear total energy, all channels or one `channel` 1–12 (`0x5F`) | **yes** |
+
+Times are unix seconds, a Date, or a date string. History commands take a `type` 0–3.
+
+**Destructive commands** are refused unless **allow destructive** is ticked on the node **and** the message
+has `msg.confirm === true`. Both are needed, so a stray message cannot wipe data.
+
+### Where settings live
+
+1. **In the meter.** That is the only copy that matters.
+2. **In the flow.** The settings node holds what Node-RED would write. It may differ from the meter until
+   you write, or use **Copy from meter**.
+3. **In the processor, in memory.** It keeps the last settings snapshot of each meter. It is lost when
+   Node-RED restarts; send a read-all to refresh it.
+
+## Upgrading from 0.3.x
+
+1. The processor now handles all meters by default. A processor from 0.3 that names one meter keeps that
+   meter, so flows behave as before. Open the node and choose **All configured meters** to use one
+   processor for everything.
+2. `cth01-write-settings` and `cth01-read-settings` still work, but are superseded by `cth01 settings`
+   (write, and read all) and `cth01 command`. Their CT settings can be copied into a `cth01 settings` node.
+3. The processor's output 2 now also carries settings snapshots and `0xEF` acks (topic `cth01/ack`).
 
 ### Upgrading from 0.2.x
 

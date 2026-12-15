@@ -154,3 +154,76 @@ test('cth01-loads reports group modes and settings replies on output 2', async (
   assert.equal(received[1].payload.groups.A.mode, 'three');
   assert.ok(received[1].payload.issues.some((i) => i.level === 'error' && i.group === 'A'));
 });
+
+const meter2Config = Object.assign({}, meterConfig, { id: 'm2', name: 'Second CTH01', devEui: '24E1240000000002' });
+const uplink2 = (() => {
+  const u = JSON.parse(JSON.stringify(uplink));
+  u.deviceInfo.devEui = '24e1240000000002';
+  return u;
+})();
+
+function collect(id, count) {
+  const received = [];
+  const done = new Promise((resolve) => helper.getNode(id).on('input', (msg) => { received.push(msg); if (received.length === count) resolve(); }));
+  return { received, done };
+}
+
+test('cth01 processor releases several meters from one node in all mode', async () => {
+  await load([meterNode, loadsNode], [
+    meterConfig,
+    meter2Config,
+    { id: 'n1', type: 'cth01-loads', meters: 'all', window: 60, wires: [['out'], [], []] },
+    { id: 'out', type: 'helper' }
+  ]);
+  const { received, done } = collect('out', 8);
+  helper.getNode('n1').receive({ payload: uplink });
+  helper.getNode('n1').receive({ payload: uplink2 });
+  await done;
+  assert.equal(received.length, 8);
+  assert.equal(received.filter((m) => m.payload.deviceInfo.devEui === '24e1240000000002').length, 4);
+});
+
+test('cth01 processor keeps a separate buffer per meter', async () => {
+  await load([meterNode, loadsNode], [
+    meterConfig,
+    meter2Config,
+    { id: 'n1', type: 'cth01-loads', window: 60, wires: [['out'], [], []] },
+    { id: 'out', type: 'helper' }
+  ]);
+  const partial = JSON.parse(JSON.stringify(uplink));
+  partial.object = { active_power1: partial.object.active_power1 };
+  const { received, done } = collect('out', 4);
+  helper.getNode('n1').receive({ payload: partial });
+  helper.getNode('n1').receive({ payload: uplink2 });
+  await done;
+  assert.ok(received.every((m) => m.payload.deviceInfo.devEui === '24e1240000000002'));
+});
+
+test('cth01 processor in selected mode ignores an unselected meter', async () => {
+  await load([meterNode, loadsNode], [
+    meterConfig,
+    meter2Config,
+    { id: 'n1', type: 'cth01-loads', meters: 'selected', meterIds: ['m2'], window: 60, wires: [['out'], [], []] },
+    { id: 'out', type: 'helper' }
+  ]);
+  const { received, done } = collect('out', 4);
+  helper.getNode('n1').receive({ payload: uplink });
+  helper.getNode('n1').receive({ payload: uplink2 });
+  await done;
+  await new Promise((r) => setTimeout(r, 50));
+  assert.equal(received.length, 4);
+  assert.ok(received.every((m) => m.payload.deviceInfo.devEui === '24e1240000000002'));
+});
+
+test('cth01 processor drops an uplink for an unknown DevEUI', async () => {
+  await load([meterNode, loadsNode], [
+    meterConfig,
+    { id: 'n1', type: 'cth01-loads', window: 60, wires: [['out'], ['out'], ['out']] },
+    { id: 'out', type: 'helper' }
+  ]);
+  let count = 0;
+  helper.getNode('out').on('input', () => count++);
+  helper.getNode('n1').receive({ payload: uplink2 });
+  await new Promise((r) => setTimeout(r, 50));
+  assert.equal(count, 0);
+});

@@ -4,7 +4,9 @@
     color: '#9FE1CB',
     defaults: {
       name: { value: '' },
-      meter: { value: '', type: 'cth01-meter', required: true },
+      meter: { value: '' },
+      meters: { value: 'all' },
+      meterIds: { value: [] },
       window: { value: 60, required: true, validate: RED.validators.number() },
       req_kw: { value: true },
       req_kwh_fwd: { value: true },
@@ -17,10 +19,38 @@
     outputs: 3,
     outputLabels: ['loads', 'meter settings and modes', 'incomplete'],
     icon: 'font-awesome/fa-bolt',
-    paletteLabel: 'cth01 loads',
+    paletteLabel: 'cth01 processor',
     label: function () {
-      const m = RED.nodes.node(this.meter);
-      return this.name || ('cth01 loads' + (m ? ' · ' + (m.name || m.devEui) : ''));
+      return this.name || 'cth01 processor';
+    },
+    oneditprepare: function () {
+      const node = this;
+      // Old flows have only a single meter: treat it as a selection of one.
+      let ids = Array.isArray(node.meterIds) ? node.meterIds.slice() : [];
+      if (node.meters === undefined) {
+        $('#node-input-meters').val(node.meter ? 'selected' : 'all');
+        if (node.meter && !ids.length) ids = [node.meter];
+      }
+      const list = $('#node-input-meter-list').empty();
+      const metersFound = [];
+      RED.nodes.eachConfig(function (c) {
+        if (c.type === 'cth01-meter') metersFound.push(c);
+      });
+      metersFound.forEach(function (c) {
+        const row = $('<label style="display:block; width:auto"></label>');
+        $('<input type="checkbox" style="width:auto; margin-right:6px">').val(c.id).prop('checked', ids.indexOf(c.id) >= 0).appendTo(row);
+        row.append(document.createTextNode((c.name || 'meter') + ' · ' + (c.devEui || '')));
+        row.appendTo(list);
+      });
+      if (!metersFound.length) list.append('<em>No cth01 meter config nodes yet. Add one from the meter node list.</em>');
+      const toggle = function () { $('#node-input-meter-row').toggle($('#node-input-meters').val() === 'selected'); };
+      $('#node-input-meters').on('change', toggle);
+      toggle();
+    },
+    oneditsave: function () {
+      const ids = [];
+      $('#node-input-meter-list input:checked').each(function () { ids.push($(this).val()); });
+      this.meterIds = ids;
     }
   });
 </script>
@@ -31,8 +61,15 @@
     <input type="text" id="node-input-name">
   </div>
   <div class="form-row">
-    <label for="node-input-meter"><i class="fa fa-tachometer"></i> Meter</label>
-    <input type="text" id="node-input-meter">
+    <label for="node-input-meters"><i class="fa fa-tachometer"></i> Meters</label>
+    <select id="node-input-meters">
+      <option value="all">all configured meters</option>
+      <option value="selected">selected meters</option>
+    </select>
+  </div>
+  <div class="form-row" id="node-input-meter-row">
+    <label>&nbsp;</label>
+    <span id="node-input-meter-list" style="display:inline-block; width:70%"></span>
   </div>
   <div class="form-row">
     <label for="node-input-window"><i class="fa fa-clock-o"></i> Window</label>
@@ -57,12 +94,12 @@
 </script>
 
 <script type="text/html" data-help-name="cth01-loads">
-  <p>Buffers decoded CTH01 uplinks and releases each configured load as a standalone single-meter message.</p>
+  <p>One node handles every CTH01. It routes each uplink by DevEUI to the matching cth01 meter config, buffers each meter separately, and releases each configured load as a standalone single-meter message. Feed it from a single <code>mqtt in</code> subscribed to <code>application/+/device/+/event/up</code>.</p>
   <h3>Input</h3>
   <dl class="message-properties">
     <dt>payload <span class="property-type">object</span></dt>
     <dd>A ChirpStack v4 uplink event (<code>application/+/device/+/event/up</code>) decoded with Milesight's CTH01 codec.
-    Uplinks from other devices are ignored.</dd>
+    Uplinks from devices with no meter config are recorded for the meter pick list and dropped.</dd>
   </dl>
   <h3>Outputs</h3>
   <ol class="node-ports">
@@ -89,6 +126,7 @@
     <li>Incomplete: loads that never completed within the window, with the group modes seen and any issues.</li>
   </ol>
   <h3>Details</h3>
+  <p>Meters: <em>all configured meters</em> handles every cth01 meter config in the flows; <em>selected meters</em> handles only the ticked ones. Each meter has its own window, buffer and group modes.</p>
   <p>The CTH01 splits a reading over several uplinks when it reports many items. A load is released once every
   required quantity for each of its channels has arrived within the window. Virtual loads are released once all
   their members have been released. Stored records (sent after a coverage gap) carry their own timestamps and are

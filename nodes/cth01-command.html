@@ -1,0 +1,134 @@
+<script type="text/javascript">
+(function () {
+  const COMMANDS = [
+    ['report', 'Send a report now'],
+    ['reboot', 'Reboot the meter'],
+    ['rejoin', 'Rejoin the network'],
+    ['sync-time', 'Synchronize time from the network server'],
+    ['history-point', 'Retrieve history near a time'],
+    ['history-range', 'Retrieve history for a time range'],
+    ['stop-history', 'Stop history retrieval'],
+    ['clear-history', 'Clear stored history (destructive)'],
+    ['clear-energy', 'Clear total energy (destructive)']
+  ];
+  const NEEDS = {
+    'clear-energy': ['channel'],
+    'clear-history': ['type'],
+    'stop-history': ['type'],
+    'history-point': ['type', 'time'],
+    'history-range': ['type', 'start', 'end']
+  };
+
+  RED.nodes.registerType('cth01-command', {
+    category: 'Milesight CTH01',
+    color: '#9FE1CB',
+    defaults: {
+      name: { value: '' },
+      meter: { value: '', type: 'cth01-meter', required: true },
+      command: { value: 'report' },
+      channel: { value: '0' },
+      type: { value: '0' },
+      start: { value: '' },
+      end: { value: '' },
+      time: { value: '' },
+      allowDestructive: { value: false },
+      fPort: { value: 85, validate: RED.validators.number() },
+      confirmed: { value: false }
+    },
+    inputs: 1,
+    outputs: 1,
+    outputLabels: ['downlink (mqtt out)'],
+    icon: 'font-awesome/fa-bolt',
+    paletteLabel: 'cth01 command',
+    label: function () {
+      return this.name || 'cth01 ' + (this.command || 'command');
+    },
+    oneditprepare: function () {
+      const sel = $('#node-input-command');
+      COMMANDS.forEach((c) => $('<option>').val(c[0]).text(c[1]).appendTo(sel));
+      sel.val(this.command || 'report');
+
+      function refresh() {
+        const cmd = sel.val();
+        const needs = NEEDS[cmd] || [];
+        ['channel', 'type', 'start', 'end', 'time'].forEach((f) => $('#cth01-row-' + f).toggle(needs.includes(f)));
+        $('#cth01-destructive').toggle(cmd === 'clear-energy' || cmd === 'clear-history');
+      }
+      sel.on('change', refresh);
+      refresh();
+    }
+  });
+})();
+</script>
+
+<script type="text/html" data-template-name="cth01-command">
+  <div class="form-row">
+    <label for="node-input-name"><i class="fa fa-tag"></i> Name</label>
+    <input type="text" id="node-input-name">
+  </div>
+  <div class="form-row">
+    <label for="node-input-meter"><i class="fa fa-tachometer"></i> Meter</label>
+    <input type="text" id="node-input-meter">
+  </div>
+  <div class="form-row">
+    <label for="node-input-command"><i class="fa fa-bolt"></i> Command</label>
+    <select id="node-input-command" style="width:70%"></select>
+  </div>
+  <div class="form-row" id="cth01-row-channel">
+    <label for="node-input-channel">Channel</label>
+    <input type="number" id="node-input-channel" min="0" max="12" style="width:80px">
+    <span class="form-tips" style="margin-left:6px">0-12, as in the Milesight guide</span>
+  </div>
+  <div class="form-row" id="cth01-row-type">
+    <label for="node-input-type">Type</label>
+    <input type="number" id="node-input-type" min="0" max="3" style="width:80px">
+  </div>
+  <div class="form-row" id="cth01-row-time">
+    <label for="node-input-time">Time</label>
+    <input type="datetime-local" id="node-input-time" style="width:70%">
+  </div>
+  <div class="form-row" id="cth01-row-start">
+    <label for="node-input-start">Start</label>
+    <input type="datetime-local" id="node-input-start" style="width:70%">
+  </div>
+  <div class="form-row" id="cth01-row-end">
+    <label for="node-input-end">End</label>
+    <input type="datetime-local" id="node-input-end" style="width:70%">
+  </div>
+  <div class="form-row" id="cth01-destructive">
+    <label>Destructive</label>
+    <label style="width:auto"><input type="checkbox" id="node-input-allowDestructive" style="width:auto"> allow this command</label>
+    <div class="form-tips">It is still refused unless the message also carries <code>msg.confirm === true</code>.</div>
+  </div>
+  <div class="form-row">
+    <label for="node-input-fPort">fPort</label>
+    <input type="number" id="node-input-fPort" style="width:80px">
+    <label style="width:auto; margin-left:12px"><input type="checkbox" id="node-input-confirmed" style="width:auto"> confirmed</label>
+  </div>
+  <div class="form-tips">Wire the output to an <code>mqtt out</code> node on the ChirpStack broker.</div>
+</script>
+
+<script type="text/html" data-help-name="cth01-command">
+  <p>Sends one action command to the CTH01 by ChirpStack v4 MQTT downlink: report now, reboot, rejoin, time sync,
+  and history retrieval or clearing.</p>
+  <p><b>clear-energy resets the meter's running energy totals</b>, which downstream energy readings depend on. After
+  a reset, cumulative energy values drop back towards zero. <b>clear-history</b> deletes the meter's stored
+  history. Both are refused unless <i>allow destructive</i> is ticked and the message has
+  <code>msg.confirm === true</code>.</p>
+  <h3>Input</h3>
+  <dl class="message-properties">
+    <dt class="optional">command <span class="property-type">string</span></dt>
+    <dd>Overrides the configured command: <code>report</code>, <code>reboot</code>, <code>rejoin</code>,
+    <code>sync-time</code>, <code>history-point</code>, <code>history-range</code>, <code>stop-history</code>,
+    <code>clear-history</code>, <code>clear-energy</code>.</dd>
+    <dt class="optional">args <span class="property-type">object</span></dt>
+    <dd>Overrides the configured arguments: <code>channel</code> (clear-energy, 0-12), <code>type</code> (0-3),
+    <code>time</code>, <code>start</code>, <code>end</code> (unix seconds, or a date string).</dd>
+    <dt class="optional">confirm <span class="property-type">boolean</span></dt>
+    <dd>Must be <code>true</code> for destructive commands.</dd>
+  </dl>
+  <h3>Output</h3>
+  <p>One message for an <code>mqtt out</code> node, with <code>topic</code>, <code>payload</code> (<code>{ devEui,
+  confirmed, fPort, data }</code>) and <code>cth01</code> (the command and its bytes in hex).</p>
+  <p>The meter acknowledges on output 2 of <code>cth01 processor</code> (topic <code>cth01/ack</code>).</p>
+</script>

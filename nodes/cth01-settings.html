@@ -1,0 +1,571 @@
+<script type="text/javascript">
+(function () {
+  const LETTERS = ['A', 'B', 'C', 'D'];
+  const LEGS = ['L1', 'L2', 'L3'];
+  const CT_RANGES = [[0, 'unused'], [1, '100 A'], [2, '300 A'], [3, '500 A'], [4, '1000 A']];
+  const ROGOWSKI_RANGES = [[0, 'unused'], [5, '4000 A']];
+  const ITEMS = [
+    ['temperature', 'Temperature'], ['current', 'Current'], ['voltage', 'Voltage'], ['pf', 'Power factor'],
+    ['active_power', 'Active power'], ['reactive_power', 'Reactive power'], ['apparent_power', 'Apparent power'],
+    ['import_energy', 'Import energy'], ['export_energy', 'Export energy'],
+    ['import_reactive_energy', 'Import reactive energy'], ['export_reactive_energy', 'Export reactive energy'],
+    ['apparent_energy', 'Apparent energy'], ['thdi', 'THDi'], ['thdv', 'THDv'], ['unbalance', 'Voltage unbalance']
+  ];
+  const ZONES = [-720, -660, -600, -570, -540, -480, -420, -360, -300, -240, -210, -180, -120, -60, 0, 60, 120, 180, 210, 240,
+    270, 300, 330, 345, 360, 390, 420, 480, 525, 540, 570, 600, 630, 660, 720, 765, 780, 840];
+  const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  const CONDITIONS = [[0, 'off'], [1, 'x < min'], [2, 'x > max'], [3, 'min ≤ x ≤ max'], [4, 'x < min or x > max']];
+
+  const range = (n, from) => Array.from({ length: n }, (_, i) => i + (from || 0));
+  const chLabel = (i) => LETTERS[Math.floor(i / 3)] + ((i % 3) + 1);
+
+  function emptyCt() {
+    return LETTERS.map(() => ({ write: true, sensor: 'ct', mode: 'single', channels: [0, 1, 2].map(() => ({ range: 0, direction: 0 })) }));
+  }
+
+  function defaults() {
+    const items = {};
+    ITEMS.forEach((i) => (items[i[0]] = true));
+    const alarm = () => ({ enable: false, condition: 0, min: 0, max: 0 });
+    const thd = () => ({ enable: false, max: 100 });
+    return {
+      ct: { include: false, groups: emptyCt() },
+      wiring: { include: false, value: 'four-wire' },
+      reporting: { include: false, interval: 10, items: items },
+      storage: { include: false, storage: false, retransmission: false, retransmissionInterval: 600, retrievalInterval: 120 },
+      time: {
+        include: false,
+        timezone: 0,
+        dst: {
+          enable: false,
+          bias: 60,
+          start: { month: 3, week: 2, weekday: 7, minute: 120 },
+          end: { month: 11, week: 1, weekday: 7, minute: 120 }
+        },
+        monthly: { day: 1, hour: 0, minute: 0 }
+      },
+      calibration: { include: false, temperature: { enable: false, value: 0 } },
+      alarms: {
+        include: false,
+        temperature: alarm(),
+        current: range(12).map(alarm),
+        voltage: range(3).map(alarm),
+        thdi: range(12).map(thd),
+        thdv: range(3).map(thd),
+        unbalance: thd(),
+        global: { interval: 10, times: 1, dismiss: false }
+      },
+      device: { include: false, bluetoothName: '' }
+    };
+  }
+
+  // Objects merge key by key, arrays element by element; null / undefined keep the base value.
+  // skipInclude leaves the "include" ticks of the base alone.
+  function merge(base, over, skipInclude) {
+    if (over === undefined || over === null) return base;
+    if (Array.isArray(over)) {
+      const out = Array.isArray(base) ? base.slice() : [];
+      over.forEach((v, i) => (out[i] = merge(out[i], v, skipInclude)));
+      return out;
+    }
+    if (typeof over === 'object') {
+      const out = Object.assign({}, base && typeof base === 'object' && !Array.isArray(base) ? base : {});
+      Object.keys(over).forEach((k) => {
+        if (skipInclude && k === 'include') return;
+        out[k] = merge(out[k], over[k], skipInclude);
+      });
+      return out;
+    }
+    return over;
+  }
+
+  function getPath(obj, path) {
+    return path.split('.').reduce((o, k) => (o === undefined || o === null ? undefined : o[k]), obj);
+  }
+
+  function setPath(obj, path, value) {
+    const keys = path.split('.');
+    let o = obj;
+    keys.forEach((k, i) => {
+      if (i === keys.length - 1) {
+        o[k] = value;
+      } else {
+        if (o[k] === undefined) o[k] = /^\d+$/.test(keys[i + 1]) ? [] : {};
+        o = o[k];
+      }
+    });
+  }
+
+  function toHm(min) {
+    min = Number(min) || 0;
+    return ('0' + Math.floor(min / 60)).slice(-2) + ':' + ('0' + (min % 60)).slice(-2);
+  }
+
+  function fromHm(text) {
+    const m = /^(\d+):(\d+)/.exec(text || '');
+    return m ? Number(m[1]) * 60 + Number(m[2]) : 0;
+  }
+
+  // Older flows kept CT settings in the meter config (saved there as legacyCt): use them as the starting point.
+  function fromMeter(meter) {
+    if (meter && Array.isArray(meter.legacyCt) && meter.legacyCt.length) return JSON.parse(JSON.stringify(meter.legacyCt));
+    return null;
+  }
+
+  // --- small DOM builders ---------------------------------------------------------------------------
+
+  function sel(options, path) {
+    const s = $('<select>').attr('data-p', path);
+    options.forEach((o) => $('<option>').val(o[0]).text(o[1]).appendTo(s));
+    return s;
+  }
+
+  function inp(type, path, attrs) {
+    return $('<input>').attr('type', type).attr('data-p', path).attr(attrs || {});
+  }
+
+  function check(path, label) {
+    return $('<label class="cth01-chk">').append(inp('checkbox', path)).append(' ' + label);
+  }
+
+  function row(label) {
+    const r = $('<div class="form-row cth01-row">');
+    $('<label>').text(label).appendTo(r);
+    Array.prototype.slice.call(arguments, 1).forEach((c) => r.append(c, ' '));
+    return r;
+  }
+
+  function include(path, text) {
+    return $('<div class="cth01-include">').append(check(path, text || 'include this section when writing'));
+  }
+
+  RED.nodes.registerType('cth01-settings', {
+    category: 'Milesight CTH01',
+    color: '#9FE1CB',
+    defaults: {
+      name: { value: '' },
+      meter: { value: '', type: 'cth01-meter', required: true },
+      settings: { value: {} },
+      action: { value: 'write' },
+      fPort: { value: 85, validate: RED.validators.number() },
+      confirmed: { value: false },
+      maxBytes: { value: 8, validate: RED.validators.number() },
+      follow: { value: true },
+      followDelay: { value: 10, validate: RED.validators.number() },
+      retries: { value: 3, validate: RED.validators.number() },
+      retryDelay: { value: 30, validate: RED.validators.number() },
+      gap: { value: 10, validate: RED.validators.number() }
+    },
+    inputs: 1,
+    outputs: 1,
+    outputLabels: ['downlink (mqtt out)'],
+    icon: 'font-awesome/fa-sliders',
+    paletteLabel: 'cth01 settings',
+    label: function () {
+      return this.name || 'cth01 settings';
+    },
+    oneditprepare: function () {
+      const node = this;
+      const content = $('#cth01-tab-content');
+
+      function pane(id) {
+        return $('<div class="cth01-pane">').attr('id', 'cth01-tab-' + id).appendTo(content);
+      }
+
+      // Interfaces
+      let p = pane('ct');
+      p.append(include('ct.include', 'write the CT groups below (only groups ticked here)'));
+      p.append('<div class="form-tips">Writing a group\'s CT range resets that group\'s energy totals.</div>');
+      p.append('<div id="cth01-ct"></div>');
+      p.append('<div id="cth01-range5" class="form-tips" style="display:none; margin-top:6px"><i class="fa fa-warning"></i> Rogowski coils: all channels in the group must be coils, and the meter applies 4000 A to the whole group. Some firmware (seen on v1.1) ignores 4000 A over LoRaWAN; set it with Milesight ToolBox over Bluetooth.</div>');
+      p.append($('<hr>'));
+      p.append(include('wiring.include', 'write the wiring mode'));
+      p.append(row('Wiring', sel([['four-wire', 'four-wire (with neutral)'], ['three-wire', 'three-wire (no neutral)']], 'wiring.value')));
+
+      // Reporting
+      p = pane('reporting');
+      p.append(include('reporting.include'));
+      p.append(row('Interval', inp('number', 'reporting.interval', { min: 1, max: 1440, style: 'width:80px' }), 'minutes'));
+      const items = $('<div class="cth01-items">');
+      ITEMS.forEach((i) => items.append(check('reporting.items.' + i[0], i[1])));
+      p.append($('<div class="form-row cth01-row">').append('<label>Report</label>').append(items));
+
+      // Storage
+      p = pane('storage');
+      p.append(include('storage.include'));
+      p.append(row('Storage', check('storage.storage', 'store readings on the meter')));
+      p.append(row('Retransmission', check('storage.retransmission', 'resend stored readings')));
+      p.append(row('Retransmit every', inp('number', 'storage.retransmissionInterval', { min: 120, max: 1200, style: 'width:80px' }), 'seconds (120-1200)'));
+      p.append(row('Retrieve every', inp('number', 'storage.retrievalInterval', { min: 120, max: 1200, style: 'width:80px' }), 'seconds (120-1200)'));
+
+      // Time
+      p = pane('time');
+      p.append(include('time.include'));
+      p.append(row('Time zone', sel(ZONES.map((z) => [z, 'UTC' + (z < 0 ? '-' : '+') + toHm(Math.abs(z)) + ' (' + z + ')']), 'time.timezone')));
+      p.append(row('Daylight saving', check('time.dst.enable', 'enable'), 'bias', inp('number', 'time.dst.bias', { min: 1, max: 120, style: 'width:60px' }), 'min'));
+      [['start', 'DST start'], ['end', 'DST end']].forEach((e) => {
+        const b = 'time.dst.' + e[0] + '.';
+        p.append(row(e[1], sel(MONTHS.map((m, i) => [i + 1, m]), b + 'month'),
+          sel([[1, '1st'], [2, '2nd'], [3, '3rd'], [4, '4th'], [5, 'last']], b + 'week'),
+          sel(WEEKDAYS.map((d, i) => [i + 1, d]), b + 'weekday'),
+          'at', inp('time', b + 'minute')));
+      });
+      p.append(row('Monthly summary', 'day', inp('number', 'time.monthly.day', { min: 1, max: 28, style: 'width:55px' }),
+        'hour', inp('number', 'time.monthly.hour', { min: 0, max: 23, style: 'width:55px' }),
+        'minute', inp('number', 'time.monthly.minute', { min: 0, max: 59, style: 'width:55px' })));
+
+      // Calibration
+      p = pane('calibration');
+      p.append(include('calibration.include'));
+      p.append(row('Temperature', check('calibration.temperature.enable', 'apply offset'), inp('number', 'calibration.temperature.value', { min: -120, max: 120, step: 0.01, style: 'width:80px' }), '°C'));
+
+      // Alarms
+      p = pane('alarms');
+      p.append(include('alarms.include'));
+      p.append(row('Temperature', check('alarms.temperature.enable', 'alarm'), sel(CONDITIONS, 'alarms.temperature.condition'),
+        'min', inp('number', 'alarms.temperature.min', { step: 0.1, style: 'width:70px' }),
+        'max', inp('number', 'alarms.temperature.max', { step: 0.1, style: 'width:70px' })));
+      function alarmTable(title, key, n, labels, full) {
+        const t = $('<table class="cth01-table">');
+        $('<caption>').text(title).appendTo(t);
+        range(n).forEach((i) => {
+          const b = 'alarms.' + key + '.' + i + '.';
+          const tr = $('<tr>').appendTo(t);
+          $('<td>').text(labels(i)).appendTo(tr);
+          $('<td>').append(inp('checkbox', b + 'enable')).appendTo(tr);
+          if (full) {
+            $('<td>').append(sel(CONDITIONS, b + 'condition')).appendTo(tr);
+            $('<td>').append(inp('number', b + 'min')).appendTo(tr);
+          }
+          $('<td>').append(inp('number', b + 'max', full ? {} : { min: 1, max: 100 })).appendTo(tr);
+        });
+        return t;
+      }
+      p.append(alarmTable('Current alarms (enable, condition, min, max)', 'current', 12, chLabel, true));
+      p.append(alarmTable('Voltage alarms (enable, condition, min, max)', 'voltage', 3, (i) => LEGS[i], true));
+      p.append(alarmTable('THDi alarms (enable, max %)', 'thdi', 12, chLabel, false));
+      p.append(alarmTable('THDv alarms (enable, max %)', 'thdv', 3, (i) => LEGS[i], false));
+      p.append(row('Unbalance', check('alarms.unbalance.enable', 'alarm'), 'max %', inp('number', 'alarms.unbalance.max', { min: 1, max: 100, style: 'width:70px' })));
+      p.append(row('All alarms', 'repeat every', inp('number', 'alarms.global.interval', { min: 1, max: 1440, style: 'width:70px' }), 'min,',
+        inp('number', 'alarms.global.times', { min: 1, max: 1000, style: 'width:70px' }), 'times', check('alarms.global.dismiss', 'send a dismiss when cleared')));
+
+      // Device
+      p = pane('device');
+      p.append(include('device.include'));
+      p.append(row('Bluetooth name', inp('text', 'device.bluetoothName', { maxlength: 13, style: 'width:140px' }), '1-13 ASCII characters'));
+
+      // Tabs
+      const tabs = RED.tabs.create({
+        id: 'cth01-tabs',
+        onchange: function (tab) {
+          content.children().hide();
+          $('#' + tab.id).show();
+        }
+      });
+      [['ct', 'Interfaces'], ['reporting', 'Reporting'], ['storage', 'Storage'], ['time', 'Time'],
+        ['calibration', 'Calibration'], ['alarms', 'Alarms'], ['device', 'Device']].forEach((t) => {
+        tabs.addTab({ id: 'cth01-tab-' + t[0], label: t[1] });
+      });
+      tabs.activateTab('cth01-tab-ct');
+
+      // CT grid (as in cth01-write-settings)
+      const box = $('#cth01-ct');
+
+      function setRangeOptions(select, sensor) {
+        const current = Number(select.val()) || 0;
+        select.empty();
+        (sensor === 'rogowski' ? ROGOWSKI_RANGES : CT_RANGES).forEach((o) => $('<option>').val(o[0]).text(o[1]).appendTo(select));
+        if (sensor === 'rogowski') select.val(current ? '5' : '0');
+        else select.val(String(current === 5 ? 0 : current));
+      }
+
+      function plainSelect(options, value) {
+        const s = $('<select>');
+        options.forEach((o) => $('<option>').val(o[0]).text(o[1]).appendTo(s));
+        s.val(String(value));
+        return s;
+      }
+
+      function renderCt(ct) {
+        box.empty();
+        ct.forEach((g, i) => {
+          const block = $('<div class="cth01-group">').attr('data-group', i).appendTo(box);
+          const head = $('<div class="cth01-ghead">').appendTo(block);
+          $('<label class="cth01-gname">').append($('<input type="checkbox" class="g-write">').prop('checked', g.write !== false)).append(' Group ' + LETTERS[i]).appendTo(head);
+          plainSelect([['ct', 'CTs'], ['rogowski', 'Rogowski coils']], g.sensor === 'rogowski' ? 'rogowski' : 'ct').addClass('g-sensor').appendTo(head);
+          plainSelect([['single', 'single-phase mode'], ['three', 'three-phase mode']], g.mode === 'three' ? 'three' : 'single').addClass('g-mode').appendTo(head);
+          for (let c = 0; c < 3; c++) {
+            const ch = (g.channels && g.channels[c]) || {};
+            const r = $('<div class="cth01-ch">').attr('data-ch', c).appendTo(block);
+            $('<span class="cth01-chname">').text(LETTERS[i] + (c + 1) + ' · ' + LEGS[c]).appendTo(r);
+            const rg = Number(ch.range) || 0;
+            plainSelect(g.sensor === 'rogowski' ? ROGOWSKI_RANGES : CT_RANGES, g.sensor === 'rogowski' ? (rg ? 5 : 0) : (rg === 5 ? 0 : rg)).addClass('c-range').appendTo(r);
+            plainSelect([[0, 'forward'], [1, 'reverse']], Number(ch.direction) === 1 ? 1 : 0).addClass('c-dir').appendTo(r);
+            $('<span class="cth01-load">').appendTo(r);
+          }
+        });
+        refreshCt();
+      }
+
+      function loadNames() {
+        const meter = RED.nodes.node($('#node-input-meter').val());
+        const names = {};
+        ((meter && meter.groups) || []).forEach((g, i) => {
+          const ch = g.channels || [];
+          const key = (c) => (ch[c] && ch[c].key) || '';
+          for (let c = 0; c < 3; c++) {
+            const grouped = (g.layout === 'split' && c < 2) || g.layout === 'three';
+            names[LETTERS[i] + (c + 1)] = grouped ? key(0) : key(c);
+          }
+        });
+        return names;
+      }
+
+      function refreshCt() {
+        const names = loadNames();
+        let rogowski = false;
+        box.find('.cth01-group').each(function () {
+          const block = $(this);
+          const i = Number(block.attr('data-group'));
+          rogowski = rogowski || block.find('.g-sensor').val() === 'rogowski';
+          block.find('.cth01-ch').each(function () {
+            const r = $(this);
+            const id = LETTERS[i] + (Number(r.attr('data-ch')) + 1);
+            r.find('.c-dir').prop('disabled', r.find('.c-range').val() === '0');
+            r.find('.cth01-load').text(names[id] ? '→ ' + names[id] : '');
+          });
+        });
+        $('#cth01-range5').toggle(rogowski);
+      }
+
+      function collectCt() {
+        return box.find('.cth01-group').toArray().map((block) => {
+          block = $(block);
+          return {
+            write: block.find('.g-write').prop('checked'),
+            sensor: block.find('.g-sensor').val(),
+            mode: block.find('.g-mode').val(),
+            channels: [0, 1, 2].map((c) => {
+              const r = block.find('.cth01-ch[data-ch=' + c + ']');
+              return { range: Number(r.find('.c-range').val()), direction: Number(r.find('.c-dir').val()) };
+            })
+          };
+        });
+      }
+
+      box.on('change', '.g-sensor', function () {
+        const sensor = $(this).val();
+        $(this).closest('.cth01-group').find('.c-range').each(function () {
+          setRangeOptions($(this), sensor);
+        });
+        refreshCt();
+      });
+      box.on('change', '.c-range', refreshCt);
+      $('#node-input-meter').on('change', refreshCt);
+
+      // Everything else is filled and read by its data-p path
+      function fill(s) {
+        content.find('[data-p]').each(function () {
+          const el = $(this);
+          const v = getPath(s, el.attr('data-p'));
+          if (v === undefined || v === null) return;
+          const type = el.attr('type');
+          if (type === 'checkbox') el.prop('checked', v === true);
+          else if (type === 'time') el.val(toHm(v));
+          else el.val(String(v));
+        });
+        renderCt(s.ct.groups);
+      }
+
+      function collect() {
+        const out = {};
+        content.find('[data-p]').each(function () {
+          const el = $(this);
+          const type = el.attr('type');
+          let v;
+          if (type === 'checkbox') v = el.prop('checked');
+          else if (type === 'time') v = fromHm(el.val());
+          else if (type === 'number') v = el.val() === '' ? undefined : Number(el.val());
+          else if (el.is('select')) v = /^-?\d+$/.test(el.val()) ? Number(el.val()) : el.val();
+          else v = el.val();
+          if (v !== undefined) setPath(out, el.attr('data-p'), v);
+        });
+        out.ct = out.ct || {};
+        out.ct.groups = collectCt();
+        return out;
+      }
+      node._cth01Collect = collect;
+
+      // Initial state: saved settings, or for a new node the CT settings an older meter config held
+      const start = merge(defaults(), node.settings);
+      const isNew = !node.settings || !node.settings.ct || !node.settings.ct.groups;
+      if (isNew) {
+        const legacy = fromMeter(RED.nodes.node(node.meter));
+        if (legacy) start.ct.groups = legacy;
+      }
+      fill(start);
+
+      $('#cth01-copy').on('click', function () {
+        const meter = RED.nodes.node($('#node-input-meter').val());
+        if (!meter || !meter.devEui) return RED.notify('Pick a meter first.', 'warning');
+        $.getJSON('cth01-meter/settings/' + encodeURIComponent(String(meter.devEui).toLowerCase()))
+          .done(function (s) {
+            let got = s.settings || {};
+            if ((!got.ct || !got.ct.groups) && s.groups) {
+              const groups = [null, null, null, null];
+              LETTERS.forEach((l, i) => {
+                const g = s.groups[l];
+                if (g) {
+                  groups[i] = {
+                    sensor: g.sensor,
+                    mode: g.mode,
+                    channels: g.channels.map((c) => ({ range: c.range, direction: c.direction === 'reverse' ? 1 : 0 }))
+                  };
+                }
+              });
+              got = merge(got, { ct: { groups: groups } });
+            }
+            if (!(got.wiring && got.wiring.value) && s.wiring && s.wiring.reported) got = merge(got, { wiring: { value: s.wiring.reported } });
+            fill(merge(merge(defaults(), collect()), got, true));
+            RED.notify('Copied the settings the meter reported at ' + new Date(s.at).toLocaleTimeString() + '. The include ticks are unchanged.', 'success');
+          })
+          .fail(function () {
+            RED.notify('No settings reply from this meter since Node-RED started. Send a read first (action: read).', 'warning');
+          });
+      });
+
+      $('#cth01-modes').on('click', function () {
+        const meter = RED.nodes.node($('#node-input-meter').val());
+        if (!meter) return RED.notify('Pick a meter first.', 'warning');
+        const now = merge(defaults(), collect());
+        (meter.groups || []).forEach((g, i) => {
+          if (now.ct.groups[i]) now.ct.groups[i].mode = g.layout === 'three' ? 'three' : 'single';
+        });
+        fill(now);
+      });
+    },
+    oneditsave: function () {
+      this.settings = this._cth01Collect();
+      delete this._cth01Collect;
+    },
+    oneditcancel: function () {
+      delete this._cth01Collect;
+    }
+  });
+})();
+</script>
+
+<script type="text/html" data-template-name="cth01-settings">
+  <style>
+    .cth01-group { border: 1px solid var(--red-ui-secondary-border-color, #ddd); border-radius: 4px; padding: 6px 8px; margin-top: 8px; }
+    .cth01-ghead { display: flex; gap: 6px; align-items: center; margin-bottom: 4px; }
+    .cth01-gname { font-weight: bold; width: 90px; margin: 0; }
+    .cth01-gname input { width: auto; margin: 0 4px 0 0; }
+    .cth01-ghead select { width: auto; }
+    .cth01-ch { display: flex; gap: 6px; align-items: center; margin-top: 3px; font-size: 12px; }
+    .cth01-chname { width: 90px; color: var(--red-ui-secondary-text-color, #888); }
+    .cth01-ch select { width: 100px; height: 26px; font-size: 12px; padding: 0 2px; }
+    .cth01-load { color: var(--red-ui-secondary-text-color, #888); font-style: italic; }
+    .cth01-pane { display: none; }
+    .cth01-include { margin: 4px 0 8px; padding: 4px 6px; background: var(--red-ui-secondary-background-hover, #f4f4f4); border-radius: 3px; }
+    .cth01-pane .cth01-chk { width: auto; margin: 0; }
+    .cth01-pane input[type=checkbox] { width: auto; margin: 0 2px 0 0; vertical-align: middle; }
+    .cth01-pane .cth01-row > label:first-child { width: 120px; }
+    .cth01-pane .cth01-row select, .cth01-pane .cth01-row input[type=time] { width: auto; }
+    .cth01-items { display: inline-grid; grid-template-columns: 1fr 1fr; gap: 2px 12px; }
+    .cth01-table { margin-top: 8px; font-size: 12px; }
+    .cth01-table caption { text-align: left; font-weight: bold; padding: 2px 0; }
+    .cth01-table td { padding: 1px 4px; }
+    .cth01-table input[type=number] { width: 70px; height: 24px; font-size: 12px; }
+    .cth01-table select { width: auto; height: 24px; font-size: 12px; }
+  </style>
+  <div class="form-row">
+    <label for="node-input-name"><i class="fa fa-tag"></i> Name</label>
+    <input type="text" id="node-input-name">
+  </div>
+  <div class="form-row">
+    <label for="node-input-meter"><i class="fa fa-tachometer"></i> Meter</label>
+    <input type="text" id="node-input-meter">
+  </div>
+  <div class="form-row">
+    <label>Settings</label>
+    <button type="button" id="cth01-copy" class="red-ui-button red-ui-button-small"><i class="fa fa-download"></i> copy from meter</button>
+    <button type="button" id="cth01-modes" class="red-ui-button red-ui-button-small"><i class="fa fa-magic"></i> modes from loads</button>
+  </div>
+  <div class="form-tips" style="margin-bottom:6px">Only sections with <i>include this section when writing</i> ticked are sent.
+    <i>Copy from meter</i> fills in what the meter last reported (send a read first) and leaves the ticks alone.</div>
+  <div class="form-row" style="margin-bottom:0"><ul id="cth01-tabs" style="min-width:560px"></ul></div>
+  <div id="cth01-tab-content"></div>
+  <hr>
+  <div class="form-row">
+    <label for="node-input-action">On input</label>
+    <select id="node-input-action" style="width:auto">
+      <option value="write">write the ticked sections</option>
+      <option value="read">read all settings</option>
+    </select>
+  </div>
+  <div class="form-row">
+    <label for="node-input-fPort">fPort</label>
+    <input type="number" id="node-input-fPort" style="width:80px">
+    <label style="width:auto; margin-left:12px"><input type="checkbox" id="node-input-confirmed" style="width:auto"> confirmed</label>
+  </div>
+  <div class="form-row">
+    <label for="node-input-maxBytes">Max bytes</label>
+    <input type="number" id="node-input-maxBytes" style="width:80px"> per downlink, sent
+    <input type="number" id="node-input-gap" style="width:60px"> s apart
+  </div>
+  <div class="form-row">
+    <label for="node-input-follow">Read back</label>
+    <input type="checkbox" id="node-input-follow" style="width:auto"> after
+    <input type="number" id="node-input-followDelay" style="width:60px"> seconds
+  </div>
+  <div class="form-row">
+    <label for="node-input-retries">Retries</label>
+    <input type="number" id="node-input-retries" style="width:60px"> times, every
+    <input type="number" id="node-input-retryDelay" style="width:60px"> seconds, for unanswered queries
+  </div>
+  <div class="form-tips">Wire the output to an <code>mqtt out</code> node on the ChirpStack broker; each message carries its own topic.</div>
+</script>
+
+<script type="text/html" data-help-name="cth01-settings">
+  <p>Writes any of the CTH01's settings by ChirpStack v4 MQTT downlink, or asks it to report them all.</p>
+  <p><b>Only sections with "include this section when writing" ticked are written.</b> Everything else is left alone.</p>
+  <h3>Sections</h3>
+  <ul>
+    <li><b>Interfaces</b>: per CT group (A-D) the sensor (CTs or Rogowski coils), single- or three-phase mode, and range
+    and direction per channel; plus the wiring mode. <b>Writing a group's CT range resets that group's energy totals.</b></li>
+    <li><b>Reporting</b>: the reporting interval and which of the 15 items each report carries.</li>
+    <li><b>Storage</b>: on-meter storage, retransmission and their intervals.</li>
+    <li><b>Time</b>: time zone, daylight saving rules, and the day and time of the monthly summary.</li>
+    <li><b>Calibration</b>: temperature offset.</li>
+    <li><b>Alarms</b>: temperature, per-channel current, voltage, THDi, THDv, voltage unbalance, and the repeat
+    interval, repeat count and dismiss option shared by all alarms.</li>
+    <li><b>Device</b>: the Bluetooth name (1-13 ASCII characters).</li>
+  </ul>
+  <h3>Downlinks</h3>
+  <p>Consecutive commands are packed into one downlink of at most <i>max bytes</i> bytes. A command is never split;
+  one longer than the limit goes alone. Downlinks leave the node <i>gap</i> seconds apart (default 10): the meter
+  misses a downlink that arrives while it is sending a reply. Each message lists the settings it holds in <code>msg.cth01.items</code>.</p>
+  <p>With <b>Read back</b> ticked, a read of all settings follows the last write after the delay. Replies and
+  acknowledgements arrive on output 2 of <code>cth01 processor</code>; a failed write shows in its status.</p>
+  <h3>Reading</h3>
+  <p>A read sends one query per setting (the meter ignores the read-all command 0xEE). The meter drops some
+  downlinks, so once the last downlink is out and <i>retry</i> seconds have passed, the queries that have not been answered are sent again, up to
+  <i>retries</i> times. The status shows how many were answered; anything still missing is logged as a warning.
+  This needs a <code>cth01 processor</code> receiving the same meter's uplinks in the same Node-RED.</p>
+  <p>Firmware v1.1 does not report the reporting interval, daylight saving, two of the storage settings or the
+  Bluetooth name, so they are not queried; those tabs keep what is set here.</p>
+  <h3>Input</h3>
+  <dl class="message-properties">
+    <dt class="optional">action <span class="property-type">string</span></dt>
+    <dd><code>write</code> or <code>read</code>. Overrides the node setting. <code>read</code> asks the meter to report all settings.</dd>
+    <dt class="optional">settings <span class="property-type">object</span></dt>
+    <dd>Partial settings, merged over the configured ones for this message only, e.g.
+    <code>{ "reporting": { "include": true, "interval": 15 } }</code>.</dd>
+  </dl>
+  <h3>Output</h3>
+  <p>One or more messages for an <code>mqtt out</code> node: <code>topic</code>, <code>payload</code>
+  (<code>{ devEui, confirmed, fPort, data }</code>) and <code>cth01</code> (<code>{ action, items, hex }</code>).</p>
+  <p>Writing with nothing included is an error.</p>
+</script>

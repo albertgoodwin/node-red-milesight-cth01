@@ -19,7 +19,13 @@ module.exports = function (RED) {
   // The latest settings reply from a device, for the write-settings editor's "copy from meter" button.
   RED.httpAdmin.get('/cth01-meter/settings/:devEui', RED.auth.needsPermission('cth01-meter.read'), (req, res) => {
     const s = discovery.getSettings(req.params.devEui);
-    if (!s) return res.status(404).json({ error: 'no settings reply seen from this meter since Node-RED started' });
-    res.json(s);
+    const snap = discovery.getSnapshot(req.params.devEui);
+    if (!s && !snap) return res.status(404).json({ error: 'no settings reply seen from this meter since Node-RED started' });
+    res.json({
+      at: (snap && snap.at) || s.at,
+      groups: s ? s.groups : {},
+      wiring: s ? s.wiring : null,
+      settings: snap ? snap.settings : {}
+    });
   });
 };

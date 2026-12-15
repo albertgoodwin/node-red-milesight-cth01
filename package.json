@@ -1,7 +1,7 @@
 {
   "name": "@cpautomation/node-red-milesight-cth01",
-  "version": "0.3.0",
-  "description": "Node-RED nodes for the Milesight CTH01 multi-circuit power monitor on ChirpStack v4: describe the loads on each CT group, buffer split uplinks, release each load as a standalone meter reading, and read or write the meter's CT settings by downlink.",
+  "version": "0.4.0",
+  "description": "Node-RED nodes for the Milesight CTH01 multi-circuit power monitor on ChirpStack v4: one processor handles every meter (describe the loads on each CT group, buffer split uplinks, release each load as a standalone meter reading), plus nodes to configure every meter setting and send commands by downlink.",
   "keywords": [
     "node-red",
     "milesight",
@@ -32,7 +32,9 @@
       "cth01-meter": "nodes/cth01-meter.js",
       "cth01-loads": "nodes/cth01-loads.js",
       "cth01-write-settings": "nodes/cth01-write-settings.js",
-      "cth01-read-settings": "nodes/cth01-read-settings.js"
+      "cth01-read-settings": "nodes/cth01-read-settings.js",
+      "cth01-settings": "nodes/cth01-settings.js",
+      "cth01-command": "nodes/cth01-command.js"
     }
   },
   "files": [
