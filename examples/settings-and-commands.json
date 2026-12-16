@@ -1,0 +1,604 @@
+[
+  {
+    "id": "ex_tab",
+    "type": "tab",
+    "label": "CTH01 settings and commands",
+    "disabled": false,
+    "info": ""
+  },
+  {
+    "id": "ex_broker",
+    "type": "mqtt-broker",
+    "name": "ChirpStack broker",
+    "broker": "localhost",
+    "port": "1883",
+    "clientid": "",
+    "autoConnect": true,
+    "usetls": false,
+    "protocolVersion": "4",
+    "keepalive": "60",
+    "cleansession": true
+  },
+  {
+    "id": "ex_meter",
+    "type": "cth01-meter",
+    "name": "Example CTH01",
+    "devEui": "24e1240000000001",
+    "applicationId": "00000000-0000-4000-8000-000000000001",
+    "groups": [
+      {
+        "layout": "split",
+        "channels": [
+          {
+            "key": "main",
+            "label": "Main"
+          },
+          {
+            "key": "",
+            "label": ""
+          },
+          {
+            "key": "",
+            "label": ""
+          }
+        ]
+      },
+      {
+        "layout": "split",
+        "channels": [
+          {
+            "key": "sub_1",
+            "label": "Sub 1"
+          },
+          {
+            "key": "",
+            "label": ""
+          },
+          {
+            "key": "",
+            "label": ""
+          }
+        ]
+      },
+      {
+        "layout": "split",
+        "channels": [
+          {
+            "key": "sub_2",
+            "label": "Sub 2"
+          },
+          {
+            "key": "",
+            "label": ""
+          },
+          {
+            "key": "",
+            "label": ""
+          }
+        ]
+      },
+      {
+        "layout": "split",
+        "channels": [
+          {
+            "key": "load_d",
+            "label": "Load D"
+          },
+          {
+            "key": "",
+            "label": ""
+          },
+          {
+            "key": "",
+            "label": ""
+          }
+        ]
+      }
+    ],
+    "virtualLoads": [],
+    "applicationName": "energy_meters",
+    "tenantName": "",
+    "location": "",
+    "service": "split-240"
+  },
+  {
+    "z": "ex_tab",
+    "id": "ex_c1",
+    "type": "comment",
+    "name": "Settings, commands and readback",
+    "info": "Shows the cth01 settings node (write and read), the cth01 command node, and the processor reading settings replies. Downlinks leave through mqtt out and reach the meter via ChirpStack. Replace the placeholder DevEUI and application ID in the meter config first.",
+    "x": 300,
+    "y": 40,
+    "wires": []
+  },
+  {
+    "z": "ex_tab",
+    "id": "ex_c2",
+    "type": "comment",
+    "name": "Downlinks: the mqtt out nodes publish to ChirpStack and reach the meter",
+    "info": "",
+    "x": 640,
+    "y": 100,
+    "wires": []
+  },
+  {
+    "z": "ex_tab",
+    "id": "ex_inj_w",
+    "type": "inject",
+    "name": "write",
+    "props": [
+      {
+        "p": "action",
+        "v": "write",
+        "vt": "str"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "topic": "",
+    "x": 150,
+    "y": 160,
+    "wires": [
+      [
+        "ex_set_w"
+      ]
+    ]
+  },
+  {
+    "z": "ex_tab",
+    "id": "ex_set_w",
+    "type": "cth01-settings",
+    "name": "write interval + items",
+    "meter": "ex_meter",
+    "settings": {
+      "reporting": {
+        "include": true,
+        "interval": 10,
+        "items": {
+          "temperature": false,
+          "current": true,
+          "voltage": true,
+          "pf": true,
+          "active_power": true,
+          "reactive_power": false,
+          "apparent_power": false,
+          "import_energy": true,
+          "export_energy": true,
+          "import_reactive_energy": false,
+          "export_reactive_energy": false,
+          "apparent_energy": false,
+          "thdi": false,
+          "thdv": false,
+          "unbalance": false
+        }
+      },
+      "ct": {
+        "include": false,
+        "groups": [
+          {
+            "write": true,
+            "sensor": "rogowski",
+            "mode": "single",
+            "channels": [
+              {
+                "range": 5,
+                "direction": 0
+              },
+              {
+                "range": 5,
+                "direction": 0
+              },
+              {
+                "range": 0,
+                "direction": 0
+              }
+            ]
+          },
+          {
+            "write": true,
+            "sensor": "ct",
+            "mode": "single",
+            "channels": [
+              {
+                "range": 2,
+                "direction": 0
+              },
+              {
+                "range": 2,
+                "direction": 0
+              },
+              {
+                "range": 0,
+                "direction": 0
+              }
+            ]
+          },
+          {
+            "write": true,
+            "sensor": "ct",
+            "mode": "single",
+            "channels": [
+              {
+                "range": 2,
+                "direction": 0
+              },
+              {
+                "range": 2,
+                "direction": 0
+              },
+              {
+                "range": 0,
+                "direction": 0
+              }
+            ]
+          },
+          {
+            "write": true,
+            "sensor": "ct",
+            "mode": "single",
+            "channels": [
+              {
+                "range": 1,
+                "direction": 0
+              },
+              {
+                "range": 1,
+                "direction": 0
+              },
+              {
+                "range": 0,
+                "direction": 0
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "action": "write",
+    "fPort": 85,
+    "confirmed": false,
+    "maxBytes": 8,
+    "follow": true,
+    "followDelay": 10,
+    "retries": 3,
+    "retryDelay": 30,
+    "gap": 10,
+    "x": 380,
+    "y": 160,
+    "wires": [
+      [
+        "ex_out1",
+        "ex_dl1"
+      ]
+    ]
+  },
+  {
+    "z": "ex_tab",
+    "id": "ex_inj_r",
+    "type": "inject",
+    "name": "read all settings",
+    "props": [
+      {
+        "p": "action",
+        "v": "read",
+        "vt": "str"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "topic": "",
+    "x": 170,
+    "y": 220,
+    "wires": [
+      [
+        "ex_set_r"
+      ]
+    ]
+  },
+  {
+    "z": "ex_tab",
+    "id": "ex_set_r",
+    "type": "cth01-settings",
+    "name": "read all",
+    "meter": "ex_meter",
+    "settings": {},
+    "action": "write",
+    "fPort": 85,
+    "confirmed": false,
+    "maxBytes": 8,
+    "follow": true,
+    "followDelay": 10,
+    "retries": 3,
+    "retryDelay": 30,
+    "gap": 10,
+    "x": 380,
+    "y": 220,
+    "wires": [
+      [
+        "ex_out1",
+        "ex_dl1"
+      ]
+    ]
+  },
+  {
+    "z": "ex_tab",
+    "id": "ex_inj_rep",
+    "type": "inject",
+    "name": "report now",
+    "props": [],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "topic": "",
+    "x": 150,
+    "y": 300,
+    "wires": [
+      [
+        "ex_cmd_rep"
+      ]
+    ]
+  },
+  {
+    "z": "ex_tab",
+    "id": "ex_cmd_rep",
+    "type": "cth01-command",
+    "name": "report",
+    "meter": "ex_meter",
+    "command": "report",
+    "channel": "0",
+    "start": "",
+    "end": "",
+    "time": "",
+    "allowDestructive": false,
+    "fPort": 85,
+    "confirmed": false,
+    "x": 380,
+    "y": 300,
+    "wires": [
+      [
+        "ex_out1",
+        "ex_dl1"
+      ]
+    ]
+  },
+  {
+    "z": "ex_tab",
+    "id": "ex_inj_sync",
+    "type": "inject",
+    "name": "sync time",
+    "props": [],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "topic": "",
+    "x": 150,
+    "y": 360,
+    "wires": [
+      [
+        "ex_cmd_sync"
+      ]
+    ]
+  },
+  {
+    "z": "ex_tab",
+    "id": "ex_cmd_sync",
+    "type": "cth01-command",
+    "name": "sync time",
+    "meter": "ex_meter",
+    "command": "sync-time",
+    "channel": "0",
+    "start": "",
+    "end": "",
+    "time": "",
+    "allowDestructive": false,
+    "fPort": 85,
+    "confirmed": false,
+    "x": 380,
+    "y": 360,
+    "wires": [
+      [
+        "ex_out1",
+        "ex_dl1"
+      ]
+    ]
+  },
+  {
+    "z": "ex_tab",
+    "id": "ex_inj_reboot",
+    "type": "inject",
+    "name": "reboot",
+    "props": [],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "topic": "",
+    "x": 140,
+    "y": 420,
+    "wires": [
+      [
+        "ex_cmd_reboot"
+      ]
+    ]
+  },
+  {
+    "z": "ex_tab",
+    "id": "ex_cmd_reboot",
+    "type": "cth01-command",
+    "name": "reboot",
+    "meter": "ex_meter",
+    "command": "reboot",
+    "channel": "0",
+    "start": "",
+    "end": "",
+    "time": "",
+    "allowDestructive": false,
+    "fPort": 85,
+    "confirmed": false,
+    "x": 380,
+    "y": 420,
+    "wires": [
+      [
+        "ex_out1",
+        "ex_dl1"
+      ]
+    ]
+  },
+  {
+    "z": "ex_tab",
+    "id": "ex_c3",
+    "type": "comment",
+    "name": "WARNING: clear energy resets the meter energy totals and cannot be undone",
+    "info": "The command node below has allow destructive ticked on its own node, and the inject sets msg.confirm = true. Both are required. Keep it separate from the safe commands.",
+    "x": 360,
+    "y": 500,
+    "wires": []
+  },
+  {
+    "z": "ex_tab",
+    "id": "ex_inj_clear",
+    "type": "inject",
+    "name": "clear energy (channel 1)",
+    "props": [
+      {
+        "p": "confirm",
+        "v": "true",
+        "vt": "bool"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "topic": "",
+    "x": 180,
+    "y": 560,
+    "wires": [
+      [
+        "ex_cmd_clear"
+      ]
+    ]
+  },
+  {
+    "z": "ex_tab",
+    "id": "ex_cmd_clear",
+    "type": "cth01-command",
+    "name": "clear energy",
+    "meter": "ex_meter",
+    "command": "clear-energy",
+    "channel": "1",
+    "start": "",
+    "end": "",
+    "time": "",
+    "allowDestructive": true,
+    "fPort": 85,
+    "confirmed": false,
+    "x": 420,
+    "y": 560,
+    "wires": [
+      [
+        "ex_out1",
+        "ex_dl1"
+      ]
+    ]
+  },
+  {
+    "z": "ex_tab",
+    "id": "ex_out1",
+    "type": "mqtt out",
+    "name": "ChirpStack downlinks (to the meter)",
+    "topic": "",
+    "qos": "0",
+    "retain": "false",
+    "respTopic": "",
+    "contentType": "",
+    "userProps": "",
+    "correl": "",
+    "expiry": "",
+    "broker": "ex_broker",
+    "x": 720,
+    "y": 260,
+    "wires": []
+  },
+  {
+    "z": "ex_tab",
+    "id": "ex_dl1",
+    "type": "debug",
+    "name": "downlinks",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "true",
+    "targetType": "full",
+    "x": 680,
+    "y": 320,
+    "wires": []
+  },
+  {
+    "z": "ex_tab",
+    "id": "ex_in",
+    "type": "mqtt in",
+    "name": "ChirpStack uplinks",
+    "topic": "application/+/device/+/event/up",
+    "qos": "0",
+    "datatype": "json",
+    "broker": "ex_broker",
+    "nl": false,
+    "rap": true,
+    "rh": 0,
+    "inputs": 0,
+    "x": 150,
+    "y": 660,
+    "wires": [
+      [
+        "ex_proc"
+      ]
+    ]
+  },
+  {
+    "z": "ex_tab",
+    "id": "ex_proc",
+    "type": "cth01-loads",
+    "name": "",
+    "window": 60,
+    "req_kw": true,
+    "req_kwh_fwd": true,
+    "req_a": false,
+    "req_v": false,
+    "req_pf": false,
+    "history": "separate",
+    "x": 400,
+    "y": 660,
+    "wires": [
+      [],
+      [
+        "ex_dbg_set"
+      ],
+      []
+    ],
+    "meters": "all",
+    "meterIds": []
+  },
+  {
+    "z": "ex_tab",
+    "id": "ex_dbg_set",
+    "type": "debug",
+    "name": "settings, modes, acks",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "payload",
+    "targetType": "msg",
+    "x": 690,
+    "y": 680,
+    "wires": []
+  }
+]

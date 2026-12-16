@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const {
-  normalizeSettings, encodeSettings, encodeCommand, encodeReadAll, encodeQuery, parseSettingsReply, COMMANDS, QUERYABLE
+  normalizeSettings, encodeSettings, encodeCommand, encodeQuery, parseSettingsReply, COMMANDS, QUERYABLE
 } = require('../lib/commands');
 const { toHex } = require('../lib/encode');
 const { flatten } = require('../lib/flatten');
@@ -182,7 +182,6 @@ test('history time bytes are little-endian', () => {
 });
 
 test('read-all and queries', () => {
-  assert.deepEqual(encodeReadAll(), [0xee]);
   assert.equal(toHex(encodeQuery([0x61, '66', 0x6c])), 'ef0161ef0166ef016c');
   assert.equal(toHex(encodeQuery(['c503'])), 'ef02c503');
   assert.equal(toHex(encodeQuery(['7704'])), 'ef027704');
@@ -307,4 +306,11 @@ test('answeredQueries maps a decoded reply back to its read queries', () => {
   });
   assert.deepEqual(ids.sort(), ['67', '7700', '770b', 'c501', 'c503', 'c7', 'da', '7a02'].sort());
   assert.deepEqual(answeredQueries(null), []);
+});
+
+test('audit fixes: ack code 10 has a name; 0x60 and 0x63 are not queryable', () => {
+  const { ACK_TEXT, encodeQuery } = require('../lib/commands');
+  assert.equal(ACK_TEXT[10], 'association error');
+  assert.throws(() => encodeQuery([0x60]), /not queryable/);
+  assert.throws(() => encodeQuery([0x63]), /not queryable/);
 });

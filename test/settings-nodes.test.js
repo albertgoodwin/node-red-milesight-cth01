@@ -79,7 +79,7 @@ test('settings: error when no section is included', async () => {
   assert.match(r.error, /nothing to write/);
 });
 
-// The meter (firmware v1.1) ignores 0xEE, so a read is the 0xEF queries it answers, packed under maxBytes.
+// There is no read-all downlink, so a read is the 0xEF queries it answers, packed under maxBytes.
 test('settings: msg.action read sends the answered queries, packed', async () => {
   const r = await run(Object.assign({ settings: {} }, settingsBase), { action: 'read' }, 23);
   const hex = r.received.map(hexOf).join('');

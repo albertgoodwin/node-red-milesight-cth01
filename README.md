@@ -55,6 +55,10 @@ Under **Meters**, choose **All configured meters** (the default) or **Selected m
 processor and many `cth01-meter` config nodes, each uplink is matched to its meter by DevEUI. Use
 **Selected meters** to split meters across processors, for example with different required quantities.
 
+The dialog lists every meter with a pencil to edit it, and an **add meter** button. A meter added there is
+ticked when the processor uses selected meters. Meters can also be edited from the **Configuration nodes**
+sidebar.
+
 Older flows used one processor per meter; the `meter` property they hold is still honoured.
 
 ## Describing a meter
@@ -199,8 +203,8 @@ way for every downlink node; fPort and confirmed are options on the node).
 1. **Write.** The default action. A message with nothing ticked is an error. `msg.settings` can override
    part of the configured settings (objects merge by key, arrays by element).
 2. **Read all.** Set `msg.action = 'read'`. Sends one `0xEF` query per setting, packed into downlinks. The
-   replies come back through the processor's output 2. The meter (firmware v1.1) does not answer `0xEE`,
-   and does not report its reporting interval, daylight saving, two of the four storage settings or the
+   replies come back through the processor's output 2. The CTH01 has no read-all downlink (`0xEE` is only
+   an uplink flag the meter sends after a reset). Firmware v1.1 does not report its reporting interval, daylight saving, two of the four storage settings or the
    Bluetooth name, so those tabs keep what is set in the node.
    The meter drops some downlinks, so queries that get no answer are re-sent **retry delay** after the last downlink (default
    30 s), up to **retries** times (default 3). The status shows how many were answered. This relies on a
@@ -210,7 +214,7 @@ way for every downlink node; fPort and confirmed are options on the node).
 4. **Packing and spacing.** Downlinks leave 10 s apart (**gap**), because the meter misses a downlink that
    arrives while it is sending a reply. Commands are packed into as few downlinks as fit in **max bytes** (default 8, about two queries). On a real meter, bigger downlinks were answered less often, likely because the reply did not fit one uplink. A command is
    never split.
-5. **Follow-up read.** After a write, the node sends a read-all after a delay (default 10 s) so the
+5. **Follow-up read.** After a write, the node reads all settings again after a delay (default 10 s) so the
    readback shows what the meter accepted. It can be turned off.
 
 Each downlink carries `msg.cth01` with the action, the items it holds and the hex bytes.
@@ -256,7 +260,7 @@ has `msg.confirm === true`. Both are needed, so a stray message cannot wipe data
 2. **In the flow.** The settings node holds what Node-RED would write. It may differ from the meter until
    you write, or use **Copy from meter**.
 3. **In the processor, in memory.** It keeps the last settings snapshot of each meter. It is lost when
-   Node-RED restarts; send a read-all to refresh it.
+   Node-RED restarts; send a read (`msg.action = 'read'`) to refresh it.
 
 ## Upgrading from 0.3.x
 

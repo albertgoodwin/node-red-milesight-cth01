@@ -31,23 +31,57 @@
         $('#node-input-meters').val(node.meter ? 'selected' : 'all');
         if (node.meter && !ids.length) ids = [node.meter];
       }
-      const list = $('#node-input-meter-list').empty();
-      const metersFound = [];
-      RED.nodes.eachConfig(function (c) {
-        if (c.type === 'cth01-meter') metersFound.push(c);
-      });
-      metersFound.forEach(function (c) {
-        const row = $('<label style="display:block; width:auto"></label>');
-        $('<input type="checkbox" style="width:auto; margin-right:6px">').val(c.id).prop('checked', ids.indexOf(c.id) >= 0).appendTo(row);
-        row.append(document.createTextNode((c.name || 'meter') + ' · ' + (c.devEui || '')));
-        row.appendTo(list);
-      });
-      if (!metersFound.length) list.append('<em>No cth01 meter config nodes yet. Add one from the meter node list.</em>');
-      const toggle = function () { $('#node-input-meter-row').toggle($('#node-input-meters').val() === 'selected'); };
-      $('#node-input-meters').on('change', toggle);
-      toggle();
+      // Every meter config is listed with a pencil to edit it, plus a button to add one. In "all" mode the
+      // ticks are hidden; in "selected" mode they choose which meters this node handles.
+      const list = $('#node-input-meter-list');
+      const known = {};
+      const render = function () {
+        const selectedMode = $('#node-input-meters').val() === 'selected';
+        if (list.children().length) {
+          ids = [];
+          list.find('input:checked').each(function () { ids.push($(this).val()); });
+        }
+        list.empty();
+        const metersFound = [];
+        RED.nodes.eachConfig(function (c) {
+          if (c.type === 'cth01-meter') metersFound.push(c);
+        });
+        metersFound.forEach(function (c) {
+          // a meter added while this dialog is open starts ticked
+          if (!(c.id in known) && Object.keys(known).length && ids.indexOf(c.id) < 0) ids.push(c.id);
+        });
+        metersFound.forEach(function (c) { known[c.id] = true; });
+        metersFound.forEach(function (c) {
+          const row = $('<div style="display:flex; align-items:center; gap:6px; margin-bottom:4px"></div>');
+          $('<input type="checkbox" style="width:auto; margin:0">').val(c.id).prop('checked', ids.indexOf(c.id) >= 0)
+            .toggle(selectedMode).appendTo(row);
+          $('<span style="flex:1"></span>').text((c.name || 'meter') + ' · ' + (c.devEui || 'no DevEUI')).appendTo(row);
+          $('<button type="button" class="red-ui-button red-ui-button-small" title="Edit this meter"><i class="fa fa-pencil"></i></button>')
+            .on('click', function () { RED.editor.editConfig('', 'cth01-meter', c.id); })
+            .appendTo(row);
+          row.appendTo(list);
+        });
+        if (!metersFound.length) list.append('<div><em>No meters yet.</em></div>');
+        $('<button type="button" class="red-ui-button red-ui-button-small" style="margin-top:4px"><i class="fa fa-plus"></i> add meter</button>')
+          .on('click', function () { RED.editor.editConfig('', 'cth01-meter', '_ADD_'); })
+          .appendTo(list);
+        if (!Object.keys(known).length) known._none = true;
+      };
+      $('#node-input-meters').on('change', render);
+      // refresh when a meter config is added, edited or deleted
+      node._cth01Refresh = function (n) { if (!n || n.type === 'cth01-meter') setTimeout(render, 0); };
+      ['nodes:add', 'nodes:change', 'nodes:remove'].forEach(function (ev) { RED.events.on(ev, node._cth01Refresh); });
+      render();
+    },
+    oneditcancel: function () {
+      const refresh = this._cth01Refresh;
+      if (refresh) ['nodes:add', 'nodes:change', 'nodes:remove'].forEach(function (ev) { RED.events.off(ev, refresh); });
+      delete this._cth01Refresh;
     },
     oneditsave: function () {
+      const refresh = this._cth01Refresh;
+      if (refresh) ['nodes:add', 'nodes:change', 'nodes:remove'].forEach(function (ev) { RED.events.off(ev, refresh); });
+      delete this._cth01Refresh;
       const ids = [];
       $('#node-input-meter-list input:checked').each(function () { ids.push($(this).val()); });
       this.meterIds = ids;
@@ -69,7 +103,7 @@
   </div>
   <div class="form-row" id="node-input-meter-row">
     <label>&nbsp;</label>
-    <span id="node-input-meter-list" style="display:inline-block; width:70%"></span>
+    <div id="node-input-meter-list" style="display:inline-block; width:70%; vertical-align:top"></div>
   </div>
   <div class="form-row">
     <label for="node-input-window"><i class="fa fa-clock-o"></i> Window</label>
@@ -95,6 +129,7 @@
 
 <script type="text/html" data-help-name="cth01-loads">
   <p>One node handles every CTH01. It routes each uplink by DevEUI to the matching cth01 meter config, buffers each meter separately, and releases each configured load as a standalone single-meter message. Feed it from a single <code>mqtt in</code> subscribed to <code>application/+/device/+/event/up</code>.</p>
+  <p>Under <b>Meters</b>, each meter has a pencil to edit its config, and <b>add meter</b> creates a new one.</p>
   <h3>Input</h3>
   <dl class="message-properties">
     <dt>payload <span class="property-type">object</span></dt>

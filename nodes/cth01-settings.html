@@ -550,7 +550,7 @@
   <p>With <b>Read back</b> ticked, a read of all settings follows the last write after the delay. Replies and
   acknowledgements arrive on output 2 of <code>cth01 processor</code>; a failed write shows in its status.</p>
   <h3>Reading</h3>
-  <p>A read sends one query per setting (the meter ignores the read-all command 0xEE). The meter drops some
+  <p>A read sends one query per setting; the CTH01 has no read-all downlink. The meter drops some
   downlinks, so once the last downlink is out and <i>retry</i> seconds have passed, the queries that have not been answered are sent again, up to
   <i>retries</i> times. The status shows how many were answered; anything still missing is logged as a warning.
   This needs a <code>cth01 processor</code> receiving the same meter's uplinks in the same Node-RED.</p>

@@ -1,0 +1,318 @@
+[
+  {
+    "id": "ex_tab",
+    "type": "tab",
+    "label": "CTH01 legacy settings nodes",
+    "disabled": false,
+    "info": ""
+  },
+  {
+    "id": "ex_broker",
+    "type": "mqtt-broker",
+    "name": "ChirpStack broker",
+    "broker": "localhost",
+    "port": "1883",
+    "clientid": "",
+    "autoConnect": true,
+    "usetls": false,
+    "protocolVersion": "4",
+    "keepalive": "60",
+    "cleansession": true
+  },
+  {
+    "id": "ex_meter",
+    "type": "cth01-meter",
+    "name": "Example CTH01",
+    "devEui": "24e1240000000001",
+    "applicationId": "00000000-0000-4000-8000-000000000001",
+    "groups": [
+      {
+        "layout": "split",
+        "channels": [
+          {
+            "key": "main",
+            "label": "Main"
+          },
+          {
+            "key": "",
+            "label": ""
+          },
+          {
+            "key": "",
+            "label": ""
+          }
+        ]
+      },
+      {
+        "layout": "split",
+        "channels": [
+          {
+            "key": "sub_1",
+            "label": "Sub 1"
+          },
+          {
+            "key": "",
+            "label": ""
+          },
+          {
+            "key": "",
+            "label": ""
+          }
+        ]
+      },
+      {
+        "layout": "split",
+        "channels": [
+          {
+            "key": "sub_2",
+            "label": "Sub 2"
+          },
+          {
+            "key": "",
+            "label": ""
+          },
+          {
+            "key": "",
+            "label": ""
+          }
+        ]
+      },
+      {
+        "layout": "split",
+        "channels": [
+          {
+            "key": "load_d",
+            "label": "Load D"
+          },
+          {
+            "key": "",
+            "label": ""
+          },
+          {
+            "key": "",
+            "label": ""
+          }
+        ]
+      }
+    ],
+    "virtualLoads": [],
+    "applicationName": "energy_meters",
+    "tenantName": "",
+    "location": "",
+    "service": "split-240"
+  },
+  {
+    "z": "ex_tab",
+    "id": "ex_c1",
+    "type": "comment",
+    "name": "Superseded by cth01 settings; kept so existing flows keep working.",
+    "info": "The cth01 write settings and cth01 read settings nodes still work. New flows should use the cth01 settings node (see settings-and-commands.json). Downlinks leave through mqtt out and reach the meter via ChirpStack.",
+    "x": 300,
+    "y": 40,
+    "wires": []
+  },
+  {
+    "z": "ex_tab",
+    "id": "ex_inj_w",
+    "type": "inject",
+    "name": "write CT settings",
+    "props": [],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "topic": "",
+    "x": 160,
+    "y": 120,
+    "wires": [
+      [
+        "ex_write"
+      ]
+    ]
+  },
+  {
+    "z": "ex_tab",
+    "id": "ex_write",
+    "type": "cth01-write-settings",
+    "name": "",
+    "meter": "ex_meter",
+    "ct": [
+      {
+        "write": true,
+        "sensor": "rogowski",
+        "mode": "single",
+        "channels": [
+          {
+            "range": 5,
+            "direction": 0
+          },
+          {
+            "range": 5,
+            "direction": 0
+          },
+          {
+            "range": 0,
+            "direction": 0
+          }
+        ]
+      },
+      {
+        "write": true,
+        "sensor": "ct",
+        "mode": "single",
+        "channels": [
+          {
+            "range": 2,
+            "direction": 0
+          },
+          {
+            "range": 2,
+            "direction": 0
+          },
+          {
+            "range": 0,
+            "direction": 0
+          }
+        ]
+      },
+      {
+        "write": true,
+        "sensor": "ct",
+        "mode": "single",
+        "channels": [
+          {
+            "range": 2,
+            "direction": 0
+          },
+          {
+            "range": 2,
+            "direction": 0
+          },
+          {
+            "range": 0,
+            "direction": 0
+          }
+        ]
+      },
+      {
+        "write": true,
+        "sensor": "ct",
+        "mode": "single",
+        "channels": [
+          {
+            "range": 1,
+            "direction": 0
+          },
+          {
+            "range": 1,
+            "direction": 0
+          },
+          {
+            "range": 0,
+            "direction": 0
+          }
+        ]
+      }
+    ],
+    "groupA": true,
+    "groupB": true,
+    "groupC": true,
+    "groupD": true,
+    "wiring": false,
+    "fPort": 85,
+    "confirmed": false,
+    "follow": true,
+    "followDelay": 10,
+    "x": 400,
+    "y": 120,
+    "wires": [
+      [
+        "ex_out",
+        "ex_dbg"
+      ]
+    ]
+  },
+  {
+    "z": "ex_tab",
+    "id": "ex_inj_r",
+    "type": "inject",
+    "name": "read settings",
+    "props": [],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "topic": "",
+    "x": 150,
+    "y": 200,
+    "wires": [
+      [
+        "ex_read"
+      ]
+    ]
+  },
+  {
+    "z": "ex_tab",
+    "id": "ex_read",
+    "type": "cth01-read-settings",
+    "name": "",
+    "meter": "ex_meter",
+    "read_ct": true,
+    "read_wiring": true,
+    "read_version": true,
+    "read_report": false,
+    "fPort": 85,
+    "confirmed": false,
+    "x": 400,
+    "y": 200,
+    "wires": [
+      [
+        "ex_out",
+        "ex_dbg"
+      ]
+    ]
+  },
+  {
+    "z": "ex_tab",
+    "id": "ex_c2",
+    "type": "comment",
+    "name": "Downlinks: mqtt out publishes to ChirpStack and reaches the meter",
+    "info": "",
+    "x": 700,
+    "y": 100,
+    "wires": []
+  },
+  {
+    "z": "ex_tab",
+    "id": "ex_out",
+    "type": "mqtt out",
+    "name": "ChirpStack downlinks (to the meter)",
+    "topic": "",
+    "qos": "0",
+    "retain": "false",
+    "respTopic": "",
+    "contentType": "",
+    "userProps": "",
+    "correl": "",
+    "expiry": "",
+    "broker": "ex_broker",
+    "x": 720,
+    "y": 140,
+    "wires": []
+  },
+  {
+    "z": "ex_tab",
+    "id": "ex_dbg",
+    "type": "debug",
+    "name": "downlinks",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "true",
+    "targetType": "full",
+    "x": 680,
+    "y": 200,
+    "wires": []
+  }
+]

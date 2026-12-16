@@ -1,0 +1,309 @@
+[
+  {
+    "id": "ex_tab",
+    "type": "tab",
+    "label": "CTH01 multiple meters",
+    "disabled": false,
+    "info": ""
+  },
+  {
+    "id": "ex_broker",
+    "type": "mqtt-broker",
+    "name": "ChirpStack broker",
+    "broker": "localhost",
+    "port": "1883",
+    "clientid": "",
+    "autoConnect": true,
+    "usetls": false,
+    "protocolVersion": "4",
+    "keepalive": "60",
+    "cleansession": true
+  },
+  {
+    "id": "ex_meter_a",
+    "type": "cth01-meter",
+    "name": "Split-phase site",
+    "devEui": "24e1240000000001",
+    "applicationId": "00000000-0000-4000-8000-000000000001",
+    "groups": [
+      {
+        "layout": "split",
+        "channels": [
+          {
+            "key": "main",
+            "label": "Main"
+          },
+          {
+            "key": "",
+            "label": ""
+          },
+          {
+            "key": "",
+            "label": ""
+          }
+        ]
+      },
+      {
+        "layout": "split",
+        "channels": [
+          {
+            "key": "sub_1",
+            "label": "Sub 1"
+          },
+          {
+            "key": "",
+            "label": ""
+          },
+          {
+            "key": "",
+            "label": ""
+          }
+        ]
+      },
+      {
+        "layout": "split",
+        "channels": [
+          {
+            "key": "sub_2",
+            "label": "Sub 2"
+          },
+          {
+            "key": "",
+            "label": ""
+          },
+          {
+            "key": "",
+            "label": ""
+          }
+        ]
+      },
+      {
+        "layout": "split",
+        "channels": [
+          {
+            "key": "load_d",
+            "label": "Load D"
+          },
+          {
+            "key": "",
+            "label": ""
+          },
+          {
+            "key": "",
+            "label": ""
+          }
+        ]
+      }
+    ],
+    "virtualLoads": [
+      {
+        "key": "zone_3",
+        "label": "Zone 3",
+        "members": [
+          {
+            "load": "main",
+            "sign": 1
+          },
+          {
+            "load": "sub_1",
+            "sign": -1
+          },
+          {
+            "load": "sub_2",
+            "sign": -1
+          }
+        ]
+      }
+    ],
+    "applicationName": "energy_meters",
+    "tenantName": "",
+    "location": "",
+    "service": "split-240"
+  },
+  {
+    "id": "ex_meter_b",
+    "type": "cth01-meter",
+    "name": "Single-phase loads",
+    "devEui": "24e1240000000002",
+    "applicationId": "00000000-0000-4000-8000-000000000001",
+    "groups": [
+      {
+        "layout": "single",
+        "channels": [
+          {
+            "key": "pump_1",
+            "label": "Pump 1"
+          },
+          {
+            "key": "pump_2",
+            "label": "Pump 2"
+          },
+          {
+            "key": "fan",
+            "label": "Fan"
+          }
+        ]
+      },
+      {
+        "layout": "single",
+        "channels": [
+          {
+            "key": "chiller",
+            "label": "Chiller"
+          },
+          {
+            "key": "",
+            "label": ""
+          },
+          {
+            "key": "",
+            "label": ""
+          }
+        ]
+      },
+      {
+        "layout": "single",
+        "channels": [
+          {
+            "key": "",
+            "label": ""
+          },
+          {
+            "key": "",
+            "label": ""
+          },
+          {
+            "key": "",
+            "label": ""
+          }
+        ]
+      },
+      {
+        "layout": "single",
+        "channels": [
+          {
+            "key": "",
+            "label": ""
+          },
+          {
+            "key": "",
+            "label": ""
+          },
+          {
+            "key": "",
+            "label": ""
+          }
+        ]
+      }
+    ],
+    "virtualLoads": [],
+    "applicationName": "energy_meters",
+    "tenantName": "",
+    "location": "",
+    "service": "single"
+  },
+  {
+    "z": "ex_tab",
+    "id": "ex_c1",
+    "type": "comment",
+    "name": "Two meters, one processor",
+    "info": "One cth01 processor with meters set to all handles every cth01 meter config in the flow. Meter A is a split-phase site with a virtual load; meter B has single-phase loads. Replace the placeholder DevEUIs and application ID.",
+    "x": 300,
+    "y": 40,
+    "wires": []
+  },
+  {
+    "z": "ex_tab",
+    "id": "ex_in",
+    "type": "mqtt in",
+    "name": "ChirpStack uplinks",
+    "topic": "application/+/device/+/event/up",
+    "qos": "0",
+    "datatype": "json",
+    "broker": "ex_broker",
+    "nl": false,
+    "rap": true,
+    "rh": 0,
+    "inputs": 0,
+    "x": 150,
+    "y": 120,
+    "wires": [
+      [
+        "ex_proc"
+      ]
+    ]
+  },
+  {
+    "z": "ex_tab",
+    "id": "ex_proc",
+    "type": "cth01-loads",
+    "name": "all meters",
+    "window": 60,
+    "req_kw": true,
+    "req_kwh_fwd": true,
+    "req_a": false,
+    "req_v": false,
+    "req_pf": false,
+    "history": "separate",
+    "x": 400,
+    "y": 120,
+    "wires": [
+      [
+        "ex_dbg_loads"
+      ],
+      [
+        "ex_dbg_set"
+      ],
+      [
+        "ex_dbg_inc"
+      ]
+    ],
+    "meters": "all",
+    "meterIds": []
+  },
+  {
+    "z": "ex_tab",
+    "id": "ex_dbg_loads",
+    "type": "debug",
+    "name": "loads (to database insert)",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "true",
+    "targetType": "full",
+    "x": 700,
+    "y": 80,
+    "wires": []
+  },
+  {
+    "z": "ex_tab",
+    "id": "ex_dbg_set",
+    "type": "debug",
+    "name": "settings readback",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "payload",
+    "targetType": "msg",
+    "x": 690,
+    "y": 120,
+    "wires": []
+  },
+  {
+    "z": "ex_tab",
+    "id": "ex_dbg_inc",
+    "type": "debug",
+    "name": "incomplete",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "payload",
+    "targetType": "msg",
+    "x": 670,
+    "y": 160,
+    "wires": []
+  }
+]
