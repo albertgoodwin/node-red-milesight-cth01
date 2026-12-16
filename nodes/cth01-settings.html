@@ -32,7 +32,7 @@
     return {
       ct: { include: false, groups: emptyCt() },
       wiring: { include: false, value: 'four-wire' },
-      reporting: { include: false, interval: 10, items: items },
+      reporting: { include: false, sendInterval: true, sendItems: true, interval: 10, items: items },
       storage: { include: false, storage: false, retransmission: false, retransmissionInterval: 600, retrievalInterval: 120 },
       time: {
         include: false,
@@ -155,7 +155,9 @@
       followDelay: { value: 10, validate: RED.validators.number() },
       retries: { value: 3, validate: RED.validators.number() },
       retryDelay: { value: 30, validate: RED.validators.number() },
-      gap: { value: 10, validate: RED.validators.number() }
+      gap: { value: 10, validate: RED.validators.number() },
+      changesOnly: { value: true },
+      trustHours: { value: 24, validate: RED.validators.number() }
     },
     inputs: 1,
     outputs: 1,
@@ -168,6 +170,9 @@
     oneditprepare: function () {
       const node = this;
       const content = $('#cth01-tab-content');
+      // Nodes saved before these options existed: show the defaults the runtime uses for them.
+      if (node.changesOnly === undefined) $('#node-input-changesOnly').prop('checked', true);
+      if (node.trustHours === undefined || node.trustHours === '') $('#node-input-trustHours').val(24);
 
       function pane(id) {
         return $('<div class="cth01-pane">').attr('id', 'cth01-tab-' + id).appendTo(content);
@@ -186,7 +191,8 @@
       // Reporting
       p = pane('reporting');
       p.append(include('reporting.include'));
-      p.append(row('Interval', inp('number', 'reporting.interval', { min: 1, max: 1440, style: 'width:80px' }), 'minutes'));
+      p.append(row('Interval', check('reporting.sendInterval', 'write'), inp('number', 'reporting.interval', { min: 1, max: 1440, style: 'width:80px' }), 'minutes'));
+      p.append(row('Items', check('reporting.sendItems', 'write the items ticked below (unticked ones are switched off)')));
       const items = $('<div class="cth01-items">');
       ITEMS.forEach((i) => items.append(check('reporting.items.' + i[0], i[1])));
       p.append($('<div class="form-row cth01-row">').append('<label>Report</label>').append(items));
@@ -516,6 +522,11 @@
     <input type="number" id="node-input-gap" style="width:60px"> s apart
   </div>
   <div class="form-row">
+    <label for="node-input-changesOnly">Changes only</label>
+    <input type="checkbox" id="node-input-changesOnly" style="width:auto"> skip settings the meter reported in the last
+    <input type="number" id="node-input-trustHours" style="width:60px"> hours
+  </div>
+  <div class="form-row">
     <label for="node-input-follow">Read back</label>
     <input type="checkbox" id="node-input-follow" style="width:auto"> after
     <input type="number" id="node-input-followDelay" style="width:60px"> seconds
@@ -535,7 +546,9 @@
   <ul>
     <li><b>Interfaces</b>: per CT group (A-D) the sensor (CTs or Rogowski coils), single- or three-phase mode, and range
     and direction per channel; plus the wiring mode. <b>Writing a group's CT range resets that group's energy totals.</b></li>
-    <li><b>Reporting</b>: the reporting interval and which of the 15 items each report carries.</li>
+    <li><b>Reporting</b>: the reporting interval and which of the 15 items each report carries. They are written
+    separately: untick <i>write</i> on either to leave it as it is on the meter. The items are one setting, so
+    every unticked item is switched off when they are written.</li>
     <li><b>Storage</b>: on-meter storage, retransmission and their intervals.</li>
     <li><b>Time</b>: time zone, daylight saving rules, and the day and time of the monthly summary.</li>
     <li><b>Calibration</b>: temperature offset.</li>
@@ -549,6 +562,15 @@
   misses a downlink that arrives while it is sending a reply. Each message lists the settings it holds in <code>msg.cth01.items</code>.</p>
   <p>With <b>Read back</b> ticked, a read of all settings follows the last write after the delay. Replies and
   acknowledgements arrive on output 2 of <code>cth01 processor</code>; a failed write shows in its status.</p>
+  <h3>Changes only</h3>
+  <p>With <b>Changes only</b> ticked, a write compares each setting with what the meter last reported and sends
+  only those that differ. A setting is compared only if the meter answered for it within the set number of
+  hours; otherwise it is sent. The reporting interval, daylight saving, two storage settings and the Bluetooth
+  name are never reported by firmware v1.1, so they are always sent when their section is included. Changes made
+  with ToolBox are not seen until the next read. The status shows how many unchanged settings were skipped.
+  <code>msg.force = true</code> writes everything regardless.</p>
+  <p>What the meter reported is kept in Node-RED's global context (<code>cth01_meters</code>), so it survives a
+  restart when Node-RED uses a file-backed context store (<code>localfilesystem</code>).</p>
   <h3>Reading</h3>
   <p>A read sends one query per setting; the CTH01 has no read-all downlink. The meter drops some
   downlinks, so once the last downlink is out and <i>retry</i> seconds have passed, the queries that have not been answered are sent again, up to
@@ -562,7 +584,9 @@
     <dd><code>write</code> or <code>read</code>. Overrides the node setting. <code>read</code> asks the meter to report all settings.</dd>
     <dt class="optional">settings <span class="property-type">object</span></dt>
     <dd>Partial settings, merged over the configured ones for this message only, e.g.
-    <code>{ "reporting": { "include": true, "interval": 15 } }</code>.</dd>
+    <code>{ "reporting": { "include": true, "sendItems": false, "interval": 15 } }</code> writes only the interval.</dd>
+    <dt class="optional">force <span class="property-type">boolean</span></dt>
+    <dd><code>true</code> writes every included setting even when <b>Changes only</b> would skip it.</dd>
   </dl>
   <h3>Output</h3>
   <p>One or more messages for an <code>mqtt out</code> node: <code>topic</code>, <code>payload</code>

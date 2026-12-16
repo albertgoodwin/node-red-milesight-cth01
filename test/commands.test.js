@@ -314,3 +314,50 @@ test('audit fixes: ack code 10 has a name; 0x60 and 0x63 are not queryable', () 
   assert.throws(() => encodeQuery([0x60]), /not queryable/);
   assert.throws(() => encodeQuery([0x63]), /not queryable/);
 });
+
+test('reporting interval and items can be written separately', () => {
+  const { encodeSettings: enc } = require('../lib/commands');
+  const keys = (s) => enc(s).map((e) => e.item);
+  assert.deepEqual(keys({ reporting: { include: true, sendItems: false, interval: 5 } }), ['interval']);
+  assert.deepEqual(keys({ reporting: { include: true, sendInterval: false } }), ['items']);
+  assert.deepEqual(keys({ reporting: { include: true } }), ['interval', 'items']);
+});
+
+test('confirmQuery maps write entries to the read query that confirms them', () => {
+  const { confirmQuery } = require('../lib/commands');
+  assert.equal(confirmQuery({ section: 'ct', item: 'A' }), '67');
+  assert.equal(confirmQuery({ section: 'ct', item: 'D' }), '6a');
+  assert.equal(confirmQuery({ section: 'alarms', item: 'current12' }), '770b');
+  assert.equal(confirmQuery({ section: 'alarms', item: 'thdv3' }), '7a02');
+  assert.equal(confirmQuery({ section: 'reporting', item: 'items' }), '6c');
+  for (const [section, item] of [['reporting', 'interval'], ['time', 'dst'], ['storage', 'storage'], ['device', 'bluetoothName']]) {
+    assert.equal(confirmQuery({ section, item }), null, section + '.' + item);
+  }
+});
+
+test('diffSettings sends only what differs from a fresh snapshot', () => {
+  const { diffSettings } = require('../lib/commands');
+  const items = {};
+  for (const k of Object.keys(normalizeSettings({}).reporting.items)) items[k] = false;
+  const want = {
+    reporting: { include: true, interval: 10, items: Object.assign({}, items, { voltage: true, pf: true }) },
+    time: { include: true, timezone: -300 },
+    alarms: { include: true }
+  };
+  const snapshot = {
+    reporting: { include: true, items: Object.assign({}, items, { pf: true }) },
+    time: { include: true, timezone: -300, monthly: { day: 1, hour: 0, minute: 0 } },
+    alarms: { current: [{ enable: false, condition: 0, min: 0, max: 0 }] }
+  };
+  const key = (l) => l.map((e) => e.section + '.' + e.item);
+  const fresh = new Set(['6c', 'c7', '6d', '7700']);
+  const d = diffSettings(want, snapshot, fresh);
+  assert.deepEqual(key(d.same).sort(), ['alarms.current1', 'time.monthly', 'time.timezone']);
+  assert.ok(key(d.send).includes('reporting.items'), 'changed items are sent');
+  assert.ok(key(d.send).includes('reporting.interval') && key(d.unknown).includes('reporting.interval'), 'unreported interval is always sent');
+  assert.ok(key(d.unknown).includes('alarms.current2'), 'channel never answered is sent');
+  // a stale answer is not trusted
+  const stale = diffSettings(want, snapshot, new Set());
+  assert.equal(stale.same.length, 0);
+  assert.equal(stale.send.length, encodeSettings(want).length);
+});

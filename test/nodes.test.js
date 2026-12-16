@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const helper = require('node-red-node-test-helper');
 
 const meterNode = require('../nodes/cth01-meter.js');
-const loadsNode = require('../nodes/cth01-loads.js');
+const processorNode = require('../nodes/cth01-processor.js');
 const writeNode = require('../nodes/cth01-write-settings.js');
 const readNode = require('../nodes/cth01-read-settings.js');
 const uplink = require('./fixtures/uplink-split-phase.json');
@@ -36,10 +36,10 @@ function load(nodes, flow) {
   return new Promise((resolve) => helper.load(nodes, flow, resolve));
 }
 
-test('cth01-loads releases each load as its own message', async () => {
-  await load([meterNode, loadsNode], [
+test('cth01-processor releases each load as its own message', async () => {
+  await load([meterNode, processorNode], [
     meterConfig,
-    { id: 'n1', type: 'cth01-loads', meter: 'm1', window: 60, wires: [['out'], [], []] },
+    { id: 'n1', type: 'cth01-processor', meter: 'm1', window: 60, wires: [['out'], [], []] },
     { id: 'out', type: 'helper' }
   ]);
   const out = helper.getNode('out');
@@ -54,10 +54,10 @@ test('cth01-loads releases each load as its own message', async () => {
   assert.ok(Math.abs(zone.payload.object.act_power_total - 1.902) < 1e-9);
 });
 
-test('cth01-loads ignores other devices', async () => {
-  await load([meterNode, loadsNode], [
+test('cth01-processor ignores other devices', async () => {
+  await load([meterNode, processorNode], [
     meterConfig,
-    { id: 'n1', type: 'cth01-loads', meter: 'm1', window: 60, wires: [['out'], [], []] },
+    { id: 'n1', type: 'cth01-processor', meter: 'm1', window: 60, wires: [['out'], [], []] },
     { id: 'out', type: 'helper' }
   ]);
   let count = 0;
@@ -70,9 +70,9 @@ test('cth01-loads ignores other devices', async () => {
 });
 
 test('downlink nodes take the application ID from the latest uplink', async () => {
-  await load([meterNode, loadsNode, readNode], [
+  await load([meterNode, processorNode, readNode], [
     meterConfig,
-    { id: 'n1', type: 'cth01-loads', meter: 'm1', window: 60, wires: [[], [], []] },
+    { id: 'n1', type: 'cth01-processor', meter: 'm1', window: 60, wires: [[], [], []] },
     { id: 'r1', type: 'cth01-read-settings', meter: 'm1', read_ct: true, fPort: 85, wires: [['out']] },
     { id: 'out', type: 'helper' }
   ]);
@@ -85,9 +85,9 @@ test('downlink nodes take the application ID from the latest uplink', async () =
 });
 
 test('cth01-write-settings sends one downlink per group', async () => {
-  await load([meterNode, loadsNode, writeNode], [
+  await load([meterNode, processorNode, writeNode], [
     meterConfig,
-    { id: 'n1', type: 'cth01-loads', meter: 'm1', window: 60, wires: [[], [], []] },
+    { id: 'n1', type: 'cth01-processor', meter: 'm1', window: 60, wires: [[], [], []] },
     { id: 'w1', type: 'cth01-write-settings', meter: 'm1', ct: [ctGroup(false, 5), ctGroup(true, 2), ctGroup(true, 2), ctGroup(false, 1)], fPort: 85, follow: false, wires: [['out']] },
     { id: 'out', type: 'helper' }
   ]);
@@ -131,10 +131,10 @@ test('cth01-write-settings still works with CT settings kept in a 0.2.x meter co
   assert.equal(msg.cth01.hex, '6700000500000500000500');
 });
 
-test('cth01-loads reports group modes and settings replies on output 2', async () => {
-  await load([meterNode, loadsNode], [
+test('cth01-processor reports group modes and settings replies on output 2', async () => {
+  await load([meterNode, processorNode], [
     Object.assign({}, meterConfig, { groups: [{ layout: 'single', channels: [{ key: 'pump' }, { key: 'fan' }] }, split('sub'), split(''), split('')], virtualLoads: [] }),
-    { id: 'n1', type: 'cth01-loads', meter: 'm1', window: 60, wires: [[], ['out'], []] },
+    { id: 'n1', type: 'cth01-processor', meter: 'm1', window: 60, wires: [[], ['out'], []] },
     { id: 'out', type: 'helper' }
   ]);
   const received = [];
@@ -169,10 +169,10 @@ function collect(id, count) {
 }
 
 test('cth01 processor releases several meters from one node in all mode', async () => {
-  await load([meterNode, loadsNode], [
+  await load([meterNode, processorNode], [
     meterConfig,
     meter2Config,
-    { id: 'n1', type: 'cth01-loads', meters: 'all', window: 60, wires: [['out'], [], []] },
+    { id: 'n1', type: 'cth01-processor', meters: 'all', window: 60, wires: [['out'], [], []] },
     { id: 'out', type: 'helper' }
   ]);
   const { received, done } = collect('out', 8);
@@ -184,10 +184,10 @@ test('cth01 processor releases several meters from one node in all mode', async 
 });
 
 test('cth01 processor keeps a separate buffer per meter', async () => {
-  await load([meterNode, loadsNode], [
+  await load([meterNode, processorNode], [
     meterConfig,
     meter2Config,
-    { id: 'n1', type: 'cth01-loads', window: 60, wires: [['out'], [], []] },
+    { id: 'n1', type: 'cth01-processor', window: 60, wires: [['out'], [], []] },
     { id: 'out', type: 'helper' }
   ]);
   const partial = JSON.parse(JSON.stringify(uplink));
@@ -200,10 +200,10 @@ test('cth01 processor keeps a separate buffer per meter', async () => {
 });
 
 test('cth01 processor in selected mode ignores an unselected meter', async () => {
-  await load([meterNode, loadsNode], [
+  await load([meterNode, processorNode], [
     meterConfig,
     meter2Config,
-    { id: 'n1', type: 'cth01-loads', meters: 'selected', meterIds: ['m2'], window: 60, wires: [['out'], [], []] },
+    { id: 'n1', type: 'cth01-processor', meters: 'selected', meterIds: ['m2'], window: 60, wires: [['out'], [], []] },
     { id: 'out', type: 'helper' }
   ]);
   const { received, done } = collect('out', 4);
@@ -216,9 +216,9 @@ test('cth01 processor in selected mode ignores an unselected meter', async () =>
 });
 
 test('cth01 processor drops an uplink for an unknown DevEUI', async () => {
-  await load([meterNode, loadsNode], [
+  await load([meterNode, processorNode], [
     meterConfig,
-    { id: 'n1', type: 'cth01-loads', window: 60, wires: [['out'], ['out'], ['out']] },
+    { id: 'n1', type: 'cth01-processor', window: 60, wires: [['out'], ['out'], ['out']] },
     { id: 'out', type: 'helper' }
   ]);
   let count = 0;

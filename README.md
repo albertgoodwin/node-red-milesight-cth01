@@ -10,13 +10,20 @@ by downlink.
 
 1. `cth01-meter` (config): the loads of one meter: which channels make up each load, their keys, and
    virtual loads. Add one per meter.
-2. `cth01 processor` (`cth01-loads`): one node handles every meter. It buffers split uplinks, follows
+2. `cth01 processor`: one node handles every meter. It buffers split uplinks, follows
    each group's mode, and releases each load once its reading is complete. It also passes on settings
    snapshots and acknowledgements.
 3. `cth01 settings`: every CTH01 setting, in tabs. Writes the ticked sections, or reads everything.
 4. `cth01 command`: report now, reboot, rejoin, sync time, history retrieval, and clear history / energy.
 5. `cth01-write-settings` and `cth01-read-settings`: the 0.3 nodes. Still work, superseded by
    `cth01 settings`.
+
+> **Configure on site with Milesight ToolBox.** Settings can be changed by downlink, but over LoRaWAN the
+> meter misses some downlinks and replies, and some settings (for example 4000 A Rogowski ranges on firmware
+> v1.1) are not accepted at all. Milesight ToolBox, over Bluetooth or NFC, gives more reliable results and is
+> almost always needed as part of installation: CT sizes and sensor types, wiring, reporting and LoRaWAN
+> settings. Use the downlink settings and commands here for minor remote changes whose result you can verify
+> in the read-back.
 
 ## Install
 
@@ -30,8 +37,10 @@ Requires Node-RED 3.0 or later and Node.js 18 or later.
 
 ## Before you start
 
-- Decode uplinks in ChirpStack with **Milesight's official CTH01 codec** (device profile codec). This
-  package reads the decoder's output; it does not decode bytes and does not include the codec.
+- Decode uplinks in ChirpStack with **Milesight's official CTH01 codec** (device profile codec), from
+  [Milesight-IoT/SensorDecoders › cth-series/cth01](https://github.com/Milesight-IoT/SensorDecoders/tree/main/cth-series/cth01)
+  (`cth01-decoder.js`; not the `cth01-compress` variant). This package reads the decoder's output; it
+  does not decode bytes and does not include the codec.
 - Subscribe to ChirpStack's MQTT integration: `application/+/device/+/event/up`, as JSON.
 - To send settings or commands, publish to `application/{applicationId}/device/{devEui}/command/down` on the same
   broker. The MQTT user needs permission to publish there.
@@ -186,6 +195,9 @@ separately, so they never mix with live values.
 
 ### cth01 settings
 
+Use this for minor remote changes you can verify in the read-back. Set the meter up on site with Milesight
+ToolBox (see the note at the top).
+
 Holds every CTH01 setting, one tab per area. Each tab has an **include this section when writing** tick;
 only ticked sections are sent. On input it encodes them and sends downlinks on fPort 85 (set the same
 way for every downlink node; fPort and confirmed are options on the node).
@@ -201,7 +213,10 @@ way for every downlink node; fPort and confirmed are options on the node).
 | Device | Bluetooth name | `0x64` |
 
 1. **Write.** The default action. A message with nothing ticked is an error. `msg.settings` can override
-   part of the configured settings (objects merge by key, arrays by element).
+   part of the configured settings (objects merge by key, arrays by element). On the Reporting tab the
+   interval and the items are written separately: `{ "reporting": { "include": true, "sendItems": false, "interval": 5 } }`
+   changes only the interval. The items are one setting on the meter, so every unticked item is switched off
+   when they are written.
 2. **Read all.** Set `msg.action = 'read'`. Sends one `0xEF` query per setting, packed into downlinks. The
    replies come back through the processor's output 2. The CTH01 has no read-all downlink (`0xEE` is only
    an uplink flag the meter sends after a reset). Firmware v1.1 does not report its reporting interval, daylight saving, two of the four storage settings or the
@@ -216,6 +231,13 @@ way for every downlink node; fPort and confirmed are options on the node).
    never split.
 5. **Follow-up read.** After a write, the node reads all settings again after a delay (default 10 s) so the
    readback shows what the meter accepted. It can be turned off.
+6. **Changes only.** On by default. A write compares each setting with what the meter last reported and
+   sends only the ones that differ, so changing one alarm sends one command instead of 33. A setting is
+   compared only if the meter answered for it within **trust** hours (default 24); otherwise it is sent.
+   Settings firmware v1.1 never reports (reporting interval, daylight saving, two storage settings,
+   Bluetooth name) are always sent when their section is included. A written setting is not trusted again
+   until the meter answers for it. Changes made with ToolBox are not seen until the next read.
+   `msg.force = true` writes everything. The status shows how many unchanged settings were skipped.
 
 Each downlink carries `msg.cth01` with the action, the items it holds and the hex bytes.
 
@@ -259,8 +281,21 @@ has `msg.confirm === true`. Both are needed, so a stray message cannot wipe data
 1. **In the meter.** That is the only copy that matters.
 2. **In the flow.** The settings node holds what Node-RED would write. It may differ from the meter until
    you write, or use **Copy from meter**.
-3. **In the processor, in memory.** It keeps the last settings snapshot of each meter. It is lost when
-   Node-RED restarts; send a read (`msg.action = 'read'`) to refresh it.
+3. **In Node-RED's global context** (`cth01_meters`). The processor keeps what each meter last reported, when
+   each setting was last confirmed, and the devices it has seen. With a file-backed context store
+   (`contextStorage: { default: { module: "localfilesystem" } }` in settings.js) it survives restarts; with the
+   default memory store it is lost on restart. Send a read (`msg.action = 'read'`) to refresh it.
+
+## Upgrading to 0.5.0
+
+1. **The processor's type is now `cth01-processor`** (it was `cth01-loads`). This package is pre-1.0, so
+   there is no alias: after upgrading, existing processor nodes show as unknown. Add a `cth01 processor`
+   in their place with the same settings, or replace `"type": "cth01-loads"` with
+   `"type": "cth01-processor"` in an exported flow and import it again.
+2. **Settings writes send only what changed** by default (see **Changes only**). Tick it off, or send
+   `msg.force = true`, to write everything.
+3. **What the meters reported is kept in global context** (`cth01_meters`) and survives restarts with a
+   file-backed context store.
 
 ## Upgrading from 0.3.x
 

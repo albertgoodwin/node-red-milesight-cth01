@@ -7,6 +7,7 @@ const { GROUP_LETTERS, normalizeCt } = require('../lib/model');
 module.exports = function (RED) {
   function Cth01WriteSettingsNode(config) {
     RED.nodes.createNode(this, config);
+    discovery.useStore(this.context().global);
     const node = this;
     const meterNode = RED.nodes.getNode(config.meter);
     const fPort = Number(config.fPort) || 85;

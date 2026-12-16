@@ -6,6 +6,7 @@ const discovery = require('../lib/discovery');
 module.exports = function (RED) {
   function Cth01ReadSettingsNode(config) {
     RED.nodes.createNode(this, config);
+    discovery.useStore(this.context().global);
     const node = this;
     const meterNode = RED.nodes.getNode(config.meter);
     const fPort = Number(config.fPort) || 85;

@@ -159,7 +159,7 @@
   },
   {
     "id": "dev_loads",
-    "type": "cth01-loads",
+    "type": "cth01-processor",
     "z": "dev_tab",
     "x": 1080,
     "y": 140,

@@ -1,26 +1,8 @@
 'use strict';
 
-const { normalizeSettings, encodeSettings, readQueries } = require('../lib/commands');
+const { normalizeSettings, encodeSettings, readQueries, deepMerge, diffSettings, confirmQuery } = require('../lib/commands');
 const { expectedRanges, toDownlink, toHex } = require('../lib/encode');
 const discovery = require('../lib/discovery');
-
-// msg.settings is partial: objects merge key by key, arrays element by element, null / undefined keep the configured value.
-function deepMerge(base, over) {
-  if (over === undefined || over === null) return base;
-  if (Array.isArray(over)) {
-    const out = Array.isArray(base) ? base.slice() : [];
-    over.forEach((v, i) => {
-      out[i] = deepMerge(out[i], v);
-    });
-    return out;
-  }
-  if (typeof over === 'object') {
-    const out = Object.assign({}, base && typeof base === 'object' && !Array.isArray(base) ? base : {});
-    for (const [k, v] of Object.entries(over)) out[k] = deepMerge(out[k], v);
-    return out;
-  }
-  return over;
-}
 
 // Consecutive commands go into one downlink while they fit in maxBytes. A command is never split;
 // one longer than maxBytes goes alone.
@@ -42,6 +24,7 @@ function pack(entries, maxBytes) {
 module.exports = function (RED) {
   function Cth01SettingsNode(config) {
     RED.nodes.createNode(this, config);
+    discovery.useStore(this.context().global);
     const node = this;
     const meterNode = RED.nodes.getNode(config.meter);
     const fPort = Number(config.fPort) || 85;
@@ -49,6 +32,9 @@ module.exports = function (RED) {
     const maxBytes = Math.max(1, Number(config.maxBytes) || 8);
     const followSeconds = config.follow === false ? 0 : Math.max(0, Number(config.followDelay) || 10);
     const defaultAction = config.action === 'read' ? 'read' : 'write';
+    // Write only what differs from what the meter last reported, when that report is recent enough.
+    const changesOnly = config.changesOnly !== false;
+    const trustMs = Math.max(0, config.trustHours === undefined || config.trustHours === '' ? 24 : Number(config.trustHours) || 0) * 3600 * 1000;
     const retries = config.retries === undefined || config.retries === '' ? 3 : Math.max(0, Math.round(Number(config.retries) || 0));
     const retrySeconds = Math.max(1, Number(config.retryDelay) || 30);
     // Downlinks go out `gap` seconds apart: a Class C meter sending its reply misses a downlink that arrives
@@ -139,8 +125,25 @@ module.exports = function (RED) {
         }
 
         const settings = normalizeSettings(deepMerge(config.settings || {}, msg.settings));
-        const entries = encodeSettings(settings);
-        if (!entries.length) throw new Error('nothing to write: tick "include this section when writing" on at least one tab (and, for CT, at least one group)');
+        const all = encodeSettings(settings);
+        if (!all.length) throw new Error('nothing to write: tick "include this section when writing" on at least one tab (and, for CT, at least one group)');
+
+        let entries = all;
+        let skipped = 0;
+        if (changesOnly && msg.force !== true) {
+          const snap = discovery.getSnapshot(meter.devEui);
+          const fresh = discovery.answeredSince(meter.devEui, Date.now() - trustMs);
+          const diff = diffSettings(settings, snap && snap.settings, fresh);
+          entries = diff.send;
+          skipped = diff.same.length;
+        }
+        if (!entries.length) {
+          node.status({ fill: 'green', shape: 'ring', text: `no changes: all ${all.length} settings match the meter · ${stamp()}` });
+          done();
+          return;
+        }
+        // Until the read-back answers, the old answers for these settings prove nothing.
+        discovery.forgetAnswers(meter.devEui, entries.map(confirmQuery).filter(Boolean));
 
         const warnings = settings.ct.include
           ? settings.ct.groups.map((g, i) => (g.write && expectedRanges(g).includes(5) ? 'ABCD'[i] : '')).filter(Boolean)
@@ -156,7 +159,8 @@ module.exports = function (RED) {
           return dl;
         });
         enqueue(out, send);
-        node.status({ fill: 'green', shape: 'dot', text: `sent ${entries.length} settings in ${out.length} downlink${out.length > 1 ? 's' : ''} · ${stamp()}` });
+        const skippedText = skipped ? `, ${skipped} unchanged skipped` : '';
+        node.status({ fill: 'green', shape: 'dot', text: `sent ${entries.length} settings in ${out.length} downlink${out.length > 1 ? 's' : ''}${skippedText} · ${stamp()}` });
 
         if (followSeconds > 0) {
           later(readAll, queueSeconds() + followSeconds);

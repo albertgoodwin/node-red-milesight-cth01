@@ -292,7 +292,7 @@
   <p><b>Service</b> decides how line-to-line voltage is calculated (V1 + V2 for 120/240, √3-style for wye and 120/208),
   the wiring mode <code>cth01 write settings</code> can send (three-wire for delta, four-wire otherwise), and the
   starting layout for new groups. Real power and energy are the sum of the leg readings for every service with a neutral.</p>
-  <p>The <b>Seen</b> list shows CTH01 devices that reached a <code>cth01-loads</code> node since Node-RED started;
+  <p>The <b>Seen</b> list shows CTH01 devices that reached a <code>cth01 processor</code> (kept across restarts with a file-backed context store);
   picking one fills in the DevEUI.</p>
   <p>For each <b>group</b>, the <b>layout</b> decides which channels form a load (a delta service allows three-phase only):</p>
   <ul>
@@ -301,7 +301,7 @@
     <li><i>three-phase</i>: channels 1–3 are one load, keyed on channel 1.</li>
   </ul>
   <p>The meter reports each group in single-phase mode (a value per channel) or three-phase mode (one value for the
-  group). <code>cth01-loads</code> reads the mode from each uplink: split-phase and three-phase loads are released
+  group). <code>cth01-processor</code> reads the mode from each uplink: split-phase and three-phase loads are released
   either way; single-channel loads need the group in single-phase mode, and a group in the wrong mode is shown in the
   node status and on output 2.</p>
   <p>Each <b>key</b> becomes the device name of a standalone meter. A <b>virtual load</b> is a signed sum of keys,

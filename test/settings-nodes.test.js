@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const helper = require('node-red-node-test-helper');
 
 const meterNode = require('../nodes/cth01-meter.js');
-const loadsNode = require('../nodes/cth01-loads.js');
+const processorNode = require('../nodes/cth01-processor.js');
 const settingsNode = require('../nodes/cth01-settings.js');
 const commandNode = require('../nodes/cth01-command.js');
 const discovery = require('../lib/discovery');
@@ -141,9 +141,9 @@ test('command: history-range converts datetimes to unix seconds', async () => {
 });
 
 test('processor: settings reply carries the parsed settings and acks on output 2', async () => {
-  await load([meterNode, loadsNode], [
+  await load([meterNode, processorNode], [
     meterConfig,
-    { id: 'n1', type: 'cth01-loads', meter: 'm1', window: 60, wires: [[], ['out2'], []] },
+    { id: 'n1', type: 'cth01-processor', meter: 'm1', window: 60, wires: [[], ['out2'], []] },
     { id: 'out2', type: 'helper' }
   ]);
   const frame = (object) => ({ payload: { time: uplink.time, deviceInfo: uplink.deviceInfo, object } });
@@ -218,4 +218,62 @@ test('settings: downlinks are spaced by gap seconds', async () => {
   const r = await run(Object.assign({}, settingsBase, { gap: 0.15, maxBytes: 8, settings: { reporting: interval20, device: bt } }), {}, 2);
   assert.equal(r.received.length, 2);
   assert.ok(Date.now() - t0 >= 140, 'second downlink waited for the gap');
+});
+
+const noItems = () => {
+  const items = {};
+  for (const k of Object.keys(require('../lib/commands').normalizeSettings({}).reporting.items)) items[k] = false;
+  return items;
+};
+
+test('settings: changes only skips what the meter already holds', async () => {
+  const items = Object.assign(noItems(), { pf: true, active_power: true });
+  discovery.recordSnapshot('24e1240000000001', { reporting: { items } });
+  discovery.recordAnswers('24e1240000000001', ['6c']);
+  const cfg = Object.assign({}, settingsBase, { maxBytes: 50, settings: { reporting: { include: true, interval: 20, items } } });
+  const r = await run(cfg, {}, 1);
+  assert.equal(r.received.length, 1);
+  assert.deepEqual(r.received[0].cth01.items, ['reporting.interval']);
+});
+
+test('settings: a written setting is not trusted again until the meter answers', async () => {
+  const items = Object.assign(noItems(), { pf: true });
+  discovery.recordSnapshot('24e1240000000001', { reporting: { items } });
+  discovery.recordAnswers('24e1240000000001', ['6c']);
+  const cfg = Object.assign({}, settingsBase, { maxBytes: 50, settings: { reporting: { include: true, sendInterval: false, items: Object.assign(noItems(), { voltage: true }) } } });
+  const r = await run(cfg, {}, 1);
+  assert.deepEqual(r.received[0].cth01.items, ['reporting.items']);
+  assert.ok(!discovery.answeredSince('24e1240000000001', 0).has('6c'));
+});
+
+test('settings: msg.force writes everything; nothing changed sends nothing', async () => {
+  const items = Object.assign(noItems(), { pf: true });
+  const seed = () => {
+    discovery.recordSnapshot('24e1240000000001', { reporting: { items } });
+    discovery.recordAnswers('24e1240000000001', ['6c']);
+  };
+  seed();
+  const cfg = Object.assign({}, settingsBase, { maxBytes: 50, settings: { reporting: { include: true, sendInterval: false, items } } });
+  const none = await run(cfg, {}, 0);
+  assert.equal(none.received.length, 0);
+  seed();
+  const forced = await run(cfg, { force: true }, 1);
+  assert.deepEqual(forced.received[0].cth01.items, ['reporting.items']);
+});
+
+test('discovery keeps its state in a context store across restarts', () => {
+  const data = {};
+  const ctx = { get: (k) => data[k], set: (k, v) => { data[k] = JSON.parse(JSON.stringify(v)); } };
+  discovery.useStore(ctx);
+  discovery.record({ deviceInfo: { devEui: '24E1240000000009', deviceName: 'm9', applicationId: 'app-9' } });
+  discovery.recordSnapshot('24e1240000000009', { time: { timezone: -300 } });
+  discovery.recordAnswers('24e1240000000009', ['c7'], 1000);
+  discovery.clear(); // what a restart loses
+  assert.equal(discovery.getSnapshot('24e1240000000009'), null);
+  discovery.useStore(ctx);
+  assert.equal(discovery.get('24e1240000000009').applicationId, 'app-9');
+  assert.equal(discovery.getSnapshot('24e1240000000009').settings.time.timezone, -300);
+  assert.ok(discovery.answeredSince('24e1240000000009', 999).has('c7'));
+  discovery.forgetAnswers('24e1240000000009', ['c7']);
+  assert.ok(!discovery.answeredSince('24e1240000000009', 0).has('c7'));
 });

@@ -9,8 +9,9 @@ const { parseSettingsReply, answeredQueries } = require('../lib/commands');
 const QUANTITIES = ['kw', 'kwh_fwd', 'a', 'v', 'pf'];
 
 module.exports = function (RED) {
-  function Cth01LoadsNode(config) {
+  function Cth01ProcessorNode(config) {
     RED.nodes.createNode(this, config);
+    discovery.useStore(this.context().global);
     const node = this;
     const windowMs = Math.max(1, Number(config.window) || 60) * 1000;
     const required = QUANTITIES.filter((q) => config['req_' + q] === true || (config['req_' + q] === undefined && (q === 'kw' || q === 'kwh_fwd')));
@@ -225,5 +226,5 @@ module.exports = function (RED) {
     });
   }
 
-  RED.nodes.registerType('cth01-loads', Cth01LoadsNode);
+  RED.nodes.registerType('cth01-processor', Cth01ProcessorNode);
 };

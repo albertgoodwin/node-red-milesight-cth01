@@ -1,5 +1,5 @@
 <script type="text/javascript">
-  RED.nodes.registerType('cth01-loads', {
+  RED.nodes.registerType('cth01-processor', {
     category: 'Milesight CTH01',
     color: '#9FE1CB',
     defaults: {
@@ -89,7 +89,7 @@
   });
 </script>
 
-<script type="text/html" data-template-name="cth01-loads">
+<script type="text/html" data-template-name="cth01-processor">
   <div class="form-row">
     <label for="node-input-name"><i class="fa fa-tag"></i> Name</label>
     <input type="text" id="node-input-name">
@@ -127,7 +127,7 @@
   </div>
 </script>
 
-<script type="text/html" data-help-name="cth01-loads">
+<script type="text/html" data-help-name="cth01-processor">
   <p>One node handles every CTH01. It routes each uplink by DevEUI to the matching cth01 meter config, buffers each meter separately, and releases each configured load as a standalone single-meter message. Feed it from a single <code>mqtt in</code> subscribed to <code>application/+/device/+/event/up</code>.</p>
   <p>Under <b>Meters</b>, each meter has a pencil to edit its config, and <b>add meter</b> creates a new one.</p>
   <h3>Input</h3>

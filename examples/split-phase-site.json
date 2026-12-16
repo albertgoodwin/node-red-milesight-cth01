@@ -179,7 +179,7 @@
   },
   {
     "id": "ex_loads",
-    "type": "cth01-loads",
+    "type": "cth01-processor",
     "z": "ex_tab",
     "name": "",
     "window": 60,

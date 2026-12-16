@@ -565,7 +565,7 @@
   {
     "z": "ex_tab",
     "id": "ex_proc",
-    "type": "cth01-loads",
+    "type": "cth01-processor",
     "name": "",
     "window": 60,
     "req_kw": true,
