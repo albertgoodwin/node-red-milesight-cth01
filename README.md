@@ -35,6 +35,9 @@ npm install @cpautomation/node-red-milesight-cth01
 
 Requires Node-RED 3.0 or later and Node.js 18 or later.
 
+Provided as-is on a best-effort basis, with no official product support or SLA. Report problems in
+[GitHub issues](https://github.com/albertgoodwin/node-red-milesight-cth01/issues).
+
 ## Before you start
 
 - Decode uplinks in ChirpStack with **Milesight's official CTH01 codec** (device profile codec), from
@@ -327,5 +330,5 @@ The dev flow replays the uplinks in `test/fixtures/`, and any ChirpStack uplink 
 
 ## Licence
 
-MIT. Milesight and CTH01 are trademarks of Xiamen Milesight IoT Co., Ltd. This package is not affiliated
+MIT, provided as-is without warranty: see [LICENSE](LICENSE). Milesight and CTH01 are trademarks of Xiamen Milesight IoT Co., Ltd. This package is not affiliated
 with or endorsed by Milesight.
